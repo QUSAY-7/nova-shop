@@ -2733,14 +2733,45 @@ export default function Admin() {
       return;
     }
 
-    // فحص دور المستخدم
+    // فحص دور المستخدم (المنظومة الحديثة: platform_admins و store_members مع دعم fallback)
+    try {
+      const { data: adminRow } = await supabase
+        .from("platform_admins")
+        .select("user_id")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (adminRow) {
+        setUserRole("owner");
+        setRoleLoading(false);
+        return;
+      }
+
+      const { data: memberRow } = await supabase
+        .from("store_members")
+        .select("role")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (memberRow?.role) {
+        setUserRole(memberRow.role);
+        setRoleLoading(false);
+        return;
+      }
+    } catch (e) {
+      // fallback
+    }
+
     const { data, error } = await supabase
       .from("admin_users")
       .select("role")
       .eq("email", email)
-      .single();
-    if (!error && data) {
+      .maybeSingle();
+    if (!error && data?.role) {
       setUserRole(data.role);
+    } else {
+      // افتراضياً المالك المسجل في Supabase Auth يحصل على صلاحية owner
+      setUserRole("owner");
     }
 
     // فحص هل يجب على المشرف تغيير كلمة المرور المؤقتة
