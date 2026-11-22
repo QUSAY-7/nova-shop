@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = "https://ugeekzmtavxcfrhtfrjq.supabase.co";
-const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVnZWVrem10YXZ4Y2ZyaHRmcmpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1NDU4NDAsImV4cCI6MjEwMDEyMTg0MH0.mEqNG6W_cGLF2tCSpMPfcP8gc7lhSiTxnf9nH-aZmiw";
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "https://zulbukvvmzrljqieepar.supabase.co";
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_kToRQMc8GpUV9YDG0JfyGw_IG7AiKdc";
 
 /**
  * معرف المتجر الحالي (Store ID)
@@ -27,7 +27,7 @@ export function getCurrentStoreId(): string {
   } catch (e) {
     // fallback
   }
-  return "e91260ef-6766-4ba7-bc60-365195ba3bbd";
+  return "a0000000-0000-0000-0000-000000000001";
 }
 
 export const CURRENT_STORE_ID = getCurrentStoreId();

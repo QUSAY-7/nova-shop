@@ -45,6 +45,9 @@ import ProductCard from "./features/products/ProductCard";
 import CartDrawer from "./features/products/cart/CartDrawer";
 import OrderTrackingModal from "./features/products/orders/OrderTrackingModal";
 import InvoiceModal from "./features/products/orders/InvoiceModal";
+import { VardeVirtualTryOn } from "./features/fashion/VardeVirtualTryOn";
+import { LedgeShoePedestal } from "./features/fashion/LedgeShoePedestal";
+import { Layers } from "lucide-react";
 
 /* ---------------------------------------------------------
   إعدادات المتجر — تُجلب الآن من جدول store_settings بـ Supabase
@@ -154,6 +157,11 @@ export default function App() {
 
   // ---- إعدادات المتجر من Supabase ----
   const [settings, setSettings] = useState(null);
+
+  // ---- أصول تجربة الأزياء الفاخرة (VARDE & LEDGE) ----
+  const [fashionAssets, setFashionAssets] = useState([]);
+  const [isVardeOpen, setIsVardeOpen] = useState(false);
+  const [isLedgeOpen, setIsLedgeOpen] = useState(false);
 
   // ---- معرض صور المنتج ----
   const [galleryProduct, setGalleryProduct] = useState(null);
@@ -281,6 +289,24 @@ export default function App() {
     fetchSettings();
     return () => { isMounted = false; };
   }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchFashionAssets = async () => {
+      const { data, error } = await supabase
+        .from("fashion_assets")
+        .select("*, products(*)")
+        .eq("store_id", CURRENT_STORE_ID);
+      if (!isMounted) return;
+      if (!error && data) {
+        setFashionAssets(data);
+      }
+    };
+    if (settings?.store_type === "fashion" || settings?.store_type === "shoes" || settings?.fashion_experience_enabled) {
+      fetchFashionAssets();
+    }
+    return () => { isMounted = false; };
+  }, [settings]);
 
   // توحيد وتصحيح التصنيفات المتشابهة لتفادي تكرار "ساعات نساىية" و "ساعات نسائية"
   const cleanCategoryName = (cat) => {
@@ -455,6 +481,22 @@ export default function App() {
       const key = cartKey(product.id, null);
       setQty(key, (cart[key]?.qty || 0) + 1, { productId: product.id, variantId: null, size: null, color: null });
     }
+  };
+
+  const addFashionToCart = (product, selectedSize, selectedColor) => {
+    const opts = variantsByProduct[product.id] || [];
+    let variant = opts.find((v) => (!selectedSize || v.size === selectedSize) && (!selectedColor || v.color === selectedColor));
+    if (!variant && opts.length > 0) {
+      variant = opts[0];
+    }
+    const key = cartKey(product.id, variant || null);
+    setQty(key, (cart[key]?.qty || 0) + 1, {
+      productId: product.id,
+      variantId: variant ? variant.id : null,
+      size: selectedSize || (variant ? variant.size : null),
+      color: selectedColor || (variant ? variant.color : null),
+    });
+    setCartOpen(true);
   };
 
   const inc = (key) => {
@@ -1602,6 +1644,52 @@ export default function App() {
         </section>
       )}
 
+      {/* ===== Fashion Experience Showcase Bar (VARDE & LEDGE) ===== */}
+      {Boolean(settings?.fashion_experience_enabled) && (
+        <section className="bg-gradient-to-r from-neutral-900 via-neutral-950 to-neutral-900 border-y border-amber-500/30 py-6 px-4 text-white relative overflow-hidden my-4 shadow-xl">
+          <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 relative z-10">
+            <div className="flex items-center gap-4 text-center md:text-right">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                <Sparkles className="w-7 h-7 text-amber-300 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center justify-center md:justify-start gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-400 text-black">
+                    VEXO ATELIER &bull; حصرياً
+                  </span>
+                  <span className="text-xs text-neutral-400">تجربة تسوق تفاعلية ثلاثية الأبعاد</span>
+                </div>
+                <h2 className="text-lg md:text-xl font-bold mt-1 text-white">
+                  غرفة القياس المعمارية &amp; منصة السنيكرز المضيئة
+                </h2>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  بدّل الملابس فورياً على الموديل المعماري، وتصفح الأحذية من 3 زوايا حقيقية قبل الطلب
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 w-full md:w-auto justify-center">
+              <button
+                type="button"
+                onClick={() => setIsVardeOpen(true)}
+                className="px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-xl shadow-amber-500/20 hover:scale-105 transition cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>غرفة القياس (VARDE)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLedgeOpen(true)}
+                className="px-5 py-3 rounded-2xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-600 hover:border-amber-400/60 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg hover:scale-105 transition cursor-pointer"
+              >
+                <Layers className="w-4 h-4 text-amber-400" />
+                <span>منصة السنيكرز (LEDGE)</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* ===== Featured Products (قسم أفقي للمنتجات المميزة) ===== */}
       {!loading && featuredProducts.length > 0 && (
         <section id="featured" className="section">
@@ -1940,6 +2028,31 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* ===== Luxury Interactive Modals (VARDE & LEDGE) ===== */}
+      {isVardeOpen && (
+        <VardeVirtualTryOn
+          assets={fashionAssets}
+          onAddToCart={addFashionToCart}
+          onOpenSneakerStage={() => {
+            setIsVardeOpen(false);
+            setIsLedgeOpen(true);
+          }}
+          onClose={() => setIsVardeOpen(false)}
+        />
+      )}
+
+      {isLedgeOpen && (
+        <LedgeShoePedestal
+          assets={fashionAssets}
+          onAddToCart={addFashionToCart}
+          onOpenFittingRoom={() => {
+            setIsLedgeOpen(false);
+            setIsVardeOpen(true);
+          }}
+          onClose={() => setIsLedgeOpen(false)}
+        />
       )}
     </div>
   );
