@@ -1,16 +1,4 @@
-// api/validate-coupon.js
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseUrl =
-  process.env.SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  "https://ugeekzmtavxcfrhtfrjq.supabase.co";
-
-const serviceRoleKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_SERVICE_KEY;
-
-const supabase = createClient(supabaseUrl, serviceRoleKey || "");
+import { getSupabaseAdmin } from "./_auth.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -22,29 +10,31 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
-    const { code, customer_phone, device_fingerprint, store_id } = body;
+    const { code, customer_phone, device_fingerprint, store_id, subtotal } = body;
 
-    if (!code) return res.status(400).json({ valid: false, message: "يرجى إدخال كود الخصم" });
-
-    // جلب الكوبون من قاعدة البيانات
-    let query = supabase
-      .from("coupons")
-      .select("*")
-      .eq("code", code.trim().toUpperCase());
-
-    if (store_id) {
-      query = query.or(`store_id.eq.${store_id},store_id.is.null`);
+    if (!store_id) {
+      return res.status(400).json({ valid: false, message: "معرّف المتجر (store_id) مطلوب" });
+    }
+    if (!code) {
+      return res.status(400).json({ valid: false, message: "يرجى إدخال كود الخصم" });
     }
 
-    const { data: coupon, error } = await query.maybeSingle();
+    const supabase = getSupabaseAdmin();
+
+    // Strict store isolation: never allow store_id.is.null or cross-store lookup
+    const { data: coupon, error } = await supabase
+      .from("coupons")
+      .select("id, store_id, code, percent, max_uses, used_count, expires_at, is_active, min_order_amount, max_discount_amount")
+      .eq("store_id", store_id)
+      .eq("code", String(code).trim().toUpperCase())
+      .maybeSingle();
 
     if (error) {
-      console.error("Coupon fetch error:", error);
       return res.status(500).json({ valid: false, message: "خطأ في التحقق من الكوبون" });
     }
 
     if (!coupon) {
-      return res.status(200).json({ valid: false, message: "كود الخصم غير موجود أو غير صالح" });
+      return res.status(200).json({ valid: false, message: "كود الخصم غير موجود أو غير صالح لهذا المتجر" });
     }
 
     if (!coupon.is_active) {
@@ -59,16 +49,23 @@ export default async function handler(req, res) {
       return res.status(200).json({ valid: false, message: "تم استخدام هذا الكود بالحد الأقصى المسموح" });
     }
 
-    // التحقق أن نفس الهاتف أو الجهاز لم يستخدمه من قبل
+    if (subtotal !== undefined && subtotal !== null && Number(subtotal) < Number(coupon.min_order_amount || 0)) {
+      return res.status(200).json({
+        valid: false,
+        message: `الحد الأدنى للطلب لاستخدام هذا الكوبون هو ${coupon.min_order_amount}`,
+      });
+    }
+
     const orFilters = [];
-    if (customer_phone) orFilters.push(`customer_phone.eq.${customer_phone}`);
-    if (device_fingerprint) orFilters.push(`device_fingerprint.eq.${device_fingerprint}`);
+    if (customer_phone) orFilters.push(`customer_phone.eq.${String(customer_phone).trim()}`);
+    if (device_fingerprint) orFilters.push(`device_fingerprint.eq.${String(device_fingerprint).trim()}`);
 
     if (orFilters.length > 0) {
       const { data: existingUse } = await supabase
         .from("coupon_uses")
         .select("id")
         .eq("coupon_id", coupon.id)
+        .eq("store_id", store_id)
         .or(orFilters.join(","))
         .maybeSingle();
 
@@ -81,10 +78,10 @@ export default async function handler(req, res) {
       valid: true,
       percent: coupon.percent,
       coupon_id: coupon.id,
+      min_order_amount: Number(coupon.min_order_amount || 0),
+      max_discount_amount: coupon.max_discount_amount !== null ? Number(coupon.max_discount_amount) : null,
     });
-
   } catch (err) {
-    console.error("validate-coupon error:", err);
     return res.status(500).json({ valid: false, message: err.message || "خطأ غير متوقع" });
   }
 }

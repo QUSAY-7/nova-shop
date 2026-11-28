@@ -1,6 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { verifyStoreAccess } from "./_auth.js";
 
-function generateTempPassword(length = 10) {
+function generateTempPassword(length = 12) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#";
   let pass = "";
   for (let i = 0; i < length; i++) {
@@ -9,41 +9,52 @@ function generateTempPassword(length = 10) {
   return pass;
 }
 
+const ROLE_MAP = {
+  owner: "owner",
+  admin: "manager",
+  manager: "manager",
+  moderator: "staff",
+  staff: "staff",
+};
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   try {
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "https://ugeekzmtavxcfrhtfrjq.supabase.co";
-    const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-
-    if (!serviceRoleKey) {
-      return res.status(500).json({ error: "يرجى التأكد من إضافة SUPABASE_SERVICE_ROLE_KEY في Vercel" });
-    }
-
-    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-
-    const { email, role } = req.body || {};
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+    const { email, role, store_id } = body;
     const cleanEmail = (email || "").trim().toLowerCase();
-    const cleanRole = role === "admin" ? "admin" : "moderator";
 
     if (!cleanEmail) {
       return res.status(400).json({ error: "البريد الإلكتروني مطلوب" });
     }
+    if (!store_id) {
+      return res.status(400).json({ error: "معرّف المتجر (store_id) مطلوب" });
+    }
 
-    const tempPassword = generateTempPassword(10);
+    // 1. Verify caller JWT and store ownership (only store owner or platform_admin)
+    const auth = await verifyStoreAccess(req, store_id, ["owner"]);
+    if (!auth.ok) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+
+    const { supabaseAdmin, isPlatformAdmin } = auth;
+
+    // 2. Prevent privilege escalation
+    const requestedRole = ROLE_MAP[String(role || "staff").toLowerCase()] || "staff";
+    if (requestedRole === "owner" && !isPlatformAdmin) {
+      return res.status(403).json({ error: "غير مسموح بترقية مستخدم إلى مالك (owner) إلا بواسطة مسؤول المنصة" });
+    }
+
+    const tempPassword = generateTempPassword(12);
     let userId = null;
 
-    // 1. محاولة إنشاء المستخدم لأول مرة
+    // 3. Create or locate user in Supabase Auth
     const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: cleanEmail,
       password: tempPassword,
@@ -52,8 +63,7 @@ export default async function handler(req, res) {
 
     if (authUser?.user?.id) {
       userId = authUser.user.id;
-    } else if (authError && authError.message.includes("already")) {
-      // إذا كان مسجلاً مسبقاً، نجلب الـ ID ونحدث كلمة مروره بكلمة المرور المؤقتة الجديدة
+    } else if (authError && authError.message.toLowerCase().includes("already")) {
       const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
       const existing = (usersData?.users || []).find((u) => u.email?.toLowerCase() === cleanEmail);
       if (existing) {
@@ -67,31 +77,35 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: authError.message });
     }
 
-    // 2. تسجيل البروفايل وحالة إجبار تغيير كلمة المرور
-    if (userId) {
-      await supabaseAdmin.from("admin_profiles").upsert({
-        user_id: userId,
-        email: cleanEmail,
-        role: cleanRole,
-        must_change_password: true,
-        temp_password_created_at: new Date().toISOString(),
-      });
+    if (!userId) {
+      return res.status(500).json({ error: "تعذر تحديد معرّف المستخدم" });
     }
 
-    // 3. مزامنة جدول admin_users
-    await supabaseAdmin.from("admin_users").upsert({
-      email: cleanEmail,
-      role: cleanRole,
-    });
+    // 4. Bind user to the target store in store_members (VEXO schema)
+    const { error: memberError } = await supabaseAdmin
+      .from("store_members")
+      .upsert(
+        {
+          store_id,
+          user_id: userId,
+          role: requestedRole,
+        },
+        { onConflict: "store_id,user_id" }
+      );
+
+    if (memberError) {
+      return res.status(400).json({ error: memberError.message });
+    }
 
     return res.status(200).json({
       success: true,
       email: cleanEmail,
-      role: cleanRole,
+      role: requestedRole,
+      store_id,
       tempPassword,
       userId,
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message || "خطأ داخلي في الخادم" });
   }
 }

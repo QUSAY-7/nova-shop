@@ -25,6 +25,7 @@ interface SubmitOrderParams {
   discountAmount?: number;
   couponId?: string | null;
   deviceFingerprint?: string | null;
+  idempotencyKey?: string | null;
 }
 
 interface SubmitOrderResult {
@@ -66,7 +67,14 @@ export async function submitOrder({
   discountAmount,
   couponId,
   deviceFingerprint,
+  idempotencyKey,
 }: SubmitOrderParams): Promise<SubmitOrderResult> {
+  const effectiveIdemKey =
+    idempotencyKey ||
+    (typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+
   const requestBody = {
     store_id: CURRENT_STORE_ID,
     items,
@@ -81,6 +89,7 @@ export async function submitOrder({
     discount_amount: discountAmount || 0,
     coupon_id: couponId || null,
     device_fingerprint: deviceFingerprint || null,
+    idempotency_key: effectiveIdemKey,
   };
 
   const res = await fetch("/api/create-order", {

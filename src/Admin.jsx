@@ -1856,7 +1856,11 @@ export default function Admin() {
   // ─── دالة جلب قائمة الكوبونات ───
   const loadCouponsList = async () => {
     try {
-      const res = await fetch(`/api/create-coupon?store_id=${currentStoreId}`);
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const res = await fetch(`/api/create-coupon?store_id=${currentStoreId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error("فشل جلب الكوبونات");
       const json = await res.json();
       setCouponsList(json.coupons || []);
@@ -3047,10 +3051,15 @@ export default function Admin() {
     setCreatedAdminInfo(null);
 
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
       const response = await fetch("/api/create-admin", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailClean, role: newMemberRole }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ email: emailClean, role: newMemberRole, store_id: currentStoreId }),
       });
 
       const resData = await response.json().catch(() => ({}));
@@ -4447,12 +4456,7 @@ const result = {
                       onClick={async () => {
                         setAbandonedLoading(true);
                         try {
-                          const { createClient } = await import("@supabase/supabase-js");
-                          const sb = createClient(
-                            "https://ugeekzmtavxcfrhtfrjq.supabase.co",
-                            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVnZWVrem10YXZ4Y2ZyaHRmcmpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1NDU4NDAsImV4cCI6MjEwMDEyMTg0MH0.mEqNG6W_cGLF2tCSpMPfcP8gc7lhSiTxnf9nH-aZmiw"
-                          );
-                          const { data } = await sb.from("abandoned_carts").select("*").eq("store_id", currentStoreId).eq("recovered", false).order("created_at", { ascending: false }).limit(100);
+                          const { data } = await supabase.from("abandoned_carts").select("*").eq("store_id", currentStoreId).eq("recovered", false).order("created_at", { ascending: false }).limit(100);
                           setAbandonedCarts(data || []);
                           setAbandonedLoaded(true);
                         } catch (e) {
@@ -4535,12 +4539,7 @@ const result = {
                       onClick={async () => {
                         setCodLoading(true);
                         try {
-                          const { createClient } = await import("@supabase/supabase-js");
-                          const sb = createClient(
-                            "https://ugeekzmtavxcfrhtfrjq.supabase.co",
-                            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVnZWVrem10YXZ4Y2ZyaHRmcmpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1NDU4NDAsImV4cCI6MjEwMDEyMTg0MH0.mEqNG6W_cGLF2tCSpMPfcP8gc7lhSiTxnf9nH-aZmiw"
-                          );
-                          const { data } = await sb.from("orders")
+                          const { data } = await supabase.from("orders")
                             .select("id, customer_name, customer_phone, delivery_city, total_price, tracking_number, status, created_at")
                             .eq("store_id", currentStoreId)
                             .eq("payment_method", "كاش")
@@ -4617,11 +4616,6 @@ const result = {
                               if (!window.confirm(`هل تأكد استلام الكاش من ${codSelectedIds.size} طلب؟`)) return;
                               setCodReconciling(true);
                               try {
-                                const { createClient } = await import("@supabase/supabase-js");
-                                const sb = createClient(
-                                  "https://ugeekzmtavxcfrhtfrjq.supabase.co",
-                                  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVnZWVrem10YXZ4Y2ZyaHRmcmpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1NDU4NDAsImV4cCI6MjEwMDEyMTg0MH0.mEqNG6W_cGLF2tCSpMPfcP8gc7lhSiTxnf9nH-aZmiw"
-                                );
                                 const batchId = `BATCH-${Date.now()}`;
                                 const records = codOrders.filter(o => codSelectedIds.has(o.id)).map(o => ({
                                   store_id: currentStoreId,
@@ -4633,8 +4627,8 @@ const result = {
                                   received_at: new Date().toISOString(),
                                   batch_id: batchId,
                                 }));
-                                await sb.from("delivery_reconciliation").insert(records);
-                                await sb.from("orders").update({ status: "تم التسليم" }).in("id", [...codSelectedIds]);
+                                await supabase.from("delivery_reconciliation").insert(records);
+                                await supabase.from("orders").update({ status: "تم التسليم" }).in("id", [...codSelectedIds]);
                                 alert(`✅ تم تسجيل استلام الكاش لـ ${codSelectedIds.size} طلب في الدُفعة ${batchId}`);
                                 setCodOrders(prev => prev.filter(o => !codSelectedIds.has(o.id)));
                                 setCodSelectedIds(new Set());
@@ -4744,9 +4738,14 @@ const result = {
                         const rand = Math.random().toString(36).slice(2,6).toUpperCase();
                         const code = `VX-${phoneLast4}-${rand}`;
                         // ─── استخدام API endpoint بدل direct Supabase لتجاوز RLS ───
+                        const { data: { session } } = await supabase.auth.getSession();
+                        const token = session?.access_token;
                         const res = await fetch("/api/create-coupon", {
                           method: "POST",
-                          headers: { "Content-Type": "application/json" },
+                          headers: {
+                            "Content-Type": "application/json",
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                          },
                           body: JSON.stringify({
                             store_id: currentStoreId,
                             code,
