@@ -156,7 +156,7 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
                 onClick={() => setMannequinGender(g.id)}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                   mannequinGender === g.id
-                    ? "bg-amber-400 text-black shadow-sm"
+                    ? "bg-[#fbbf24] text-black shadow-sm"
                     : "text-neutral-300 hover:text-white"
                 }`}
               >
@@ -217,7 +217,7 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
                   onClick={() => selectPreset(btn.id as CameraPreset)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                     cameraPreset === btn.id
-                      ? "bg-amber-400 text-black"
+                      ? "bg-[#fbbf24] text-black"
                       : "bg-white/10 hover:bg-white/20 text-neutral-200"
                   }`}
                 >
@@ -329,7 +329,7 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
                     type="button"
                     onClick={() => setTopSize(sz)}
                     className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                      topSize === sz ? "bg-amber-400 text-black" : "bg-white/10 text-neutral-300"
+                      topSize === sz ? "bg-[#fbbf24] text-black" : "bg-white/10 text-neutral-300"
                     }`}
                   >
                     {sz}
@@ -448,7 +448,7 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
                     type="button"
                     onClick={() => setShoeSize(sz)}
                     className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                      shoeSize === sz ? "bg-amber-400 text-black" : "bg-white/10 text-neutral-300"
+                      shoeSize === sz ? "bg-[#fbbf24] text-black" : "bg-white/10 text-neutral-300"
                     }`}
                   >
                     {sz}
@@ -478,7 +478,7 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
               type="button"
               disabled={!currentTop && !currentShoe}
               onClick={handleAddFullOutfit}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-40 text-black font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] hover:from-[#fcd34d] hover:to-[#fbbf24] disabled:opacity-40 text-black font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer"
             >
               {outfitAdded ? (
                 <>

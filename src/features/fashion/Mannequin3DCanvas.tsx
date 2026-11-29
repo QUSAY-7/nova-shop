@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { buildFemaleMannequinGroup } from "./femaleMannequin";
 
 export type CameraPreset = "front" | "side" | "back" | "shoes";
 export type TopGarmentStyle = "jacket" | "hoodie" | "shirt" | "tshirt";
@@ -377,6 +378,7 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     garmentGroups?: Record<TopGarmentStyle, THREE.Object3D[]>;
     sneakerMeshes?: THREE.Object3D[];
     formalFootwearMesh?: THREE.Object3D | null;
+    femaleRig?: ReturnType<typeof buildFemaleMannequinGroup>;
   }>({});
 
   useEffect(() => {
@@ -475,7 +477,29 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     const metalMat = new THREE.MeshStandardMaterial({ color: "#94a3b8", roughness: 0.35, metalness: 0.75 });
     const cordMat = new THREE.MeshStandardMaterial({ color: "#e7e5e4", roughness: 0.9, metalness: 0.0 });
 
-    sceneRefs.current = { camera, controls, topMat, pantsMat, shoeMat, shoeAccentMat };
+    const sharedHeadGeo = createSeamlessFacelessHead();
+    const femaleRig = buildFemaleMannequinGroup({
+      skinMat,
+      topMat,
+      pantsMat,
+      shoeMat,
+      shoeAccentMat,
+      soleMat,
+      metalMat,
+      cordMat,
+      headGeo: sharedHeadGeo,
+    });
+    femaleRig.root.visible = gender === "female";
+    (Object.keys(femaleRig.styleGroups) as TopGarmentStyle[]).forEach((styleKey) => {
+      femaleRig.styleGroups[styleKey].forEach((g) => {
+        g.visible = styleKey === topStyle;
+      });
+    });
+    femaleRig.sneakerGroup.visible = shoeStyle === "sneaker";
+    femaleRig.formalGroup.visible = shoeStyle !== "sneaker";
+    scene.add(femaleRig.root);
+
+    sceneRefs.current = { camera, controls, topMat, pantsMat, shoeMat, shoeAccentMat, femaleRig };
 
     let disposed = false;
     const loader = new GLTFLoader();
@@ -588,7 +612,8 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
         sceneRefs.current.sneakerMeshes = sneakerMeshes;
         sceneRefs.current.formalFootwearMesh = formalFootwearMesh;
 
-        applyGenderProportions(model, baseSizeY, smoothHead, gender);
+        applyGenderProportions(model, baseSizeY, smoothHead, "male");
+        model.visible = gender === "male";
 
         // Apply initial visibility
         (Object.keys(garmentGroups) as TopGarmentStyle[]).forEach((styleKey) => {
@@ -663,6 +688,14 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
       });
     }
 
+    if (refs.femaleRig) {
+      (Object.keys(refs.femaleRig.styleGroups) as TopGarmentStyle[]).forEach((styleKey) => {
+        refs.femaleRig!.styleGroups[styleKey].forEach((g) => {
+          g.visible = styleKey === topStyle;
+        });
+      });
+    }
+
     const showSneaker = shoeStyle === "sneaker";
     if (refs.sneakerMeshes) {
       refs.sneakerMeshes.forEach((s) => (s.visible = showSneaker));
@@ -670,14 +703,17 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     if (refs.formalFootwearMesh) {
       refs.formalFootwearMesh.visible = !showSneaker;
     }
+    if (refs.femaleRig) {
+      refs.femaleRig.sneakerGroup.visible = showSneaker;
+      refs.femaleRig.formalGroup.visible = !showSneaker;
+    }
   }, [topColor, topStyle, pantsColor, shoeColor, shoeAccentColor, shoeStyle]);
 
-  // Update Male / Female mannequin proportions dynamically
+  // Switch between Male GLB Mannequin and Dedicated Female Fashion Mannequin
   useEffect(() => {
-    const { model, baseSizeY, smoothHead } = sceneRefs.current;
-    if (model && baseSizeY) {
-      applyGenderProportions(model, baseSizeY, smoothHead || null, gender);
-    }
+    const { model, femaleRig } = sceneRefs.current;
+    if (model) model.visible = gender === "male";
+    if (femaleRig) femaleRig.root.visible = gender === "female";
   }, [gender]);
 
   useEffect(() => {
