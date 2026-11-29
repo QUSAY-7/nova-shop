@@ -378,7 +378,12 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     garmentGroups?: Record<TopGarmentStyle, THREE.Object3D[]>;
     sneakerMeshes?: THREE.Object3D[];
     formalFootwearMesh?: THREE.Object3D | null;
-    femaleRig?: ReturnType<typeof buildFemaleMannequinGroup>;
+    femaleRig?: {
+      root: THREE.Group;
+      styleGroups: Record<TopGarmentStyle, THREE.Object3D[]>;
+      sneakerGroup: THREE.Group;
+      formalGroup: THREE.Group;
+    };
   }>({});
 
   useEffect(() => {
@@ -500,6 +505,9 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     scene.add(femaleRig.root);
 
     sceneRefs.current = { camera, controls, topMat, pantsMat, shoeMat, shoeAccentMat, femaleRig };
+
+    // Female mannequin is built synchronously — if starting as female, hide loader immediately
+    if (gender === "female") setLoadingModel(false);
 
     let disposed = false;
     const loader = new GLTFLoader();
@@ -714,6 +722,8 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     const { model, femaleRig } = sceneRefs.current;
     if (model) model.visible = gender === "male";
     if (femaleRig) femaleRig.root.visible = gender === "female";
+    // Female mannequin is always ready (built synchronously), show it immediately
+    if (gender === "female") setLoadingModel(false);
   }, [gender]);
 
   useEffect(() => {
