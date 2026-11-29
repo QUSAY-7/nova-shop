@@ -2713,6 +2713,14 @@ export default function Admin() {
     setTimeout(() => setSettingsSaved(false), 2500);
   }
 
+  const DB_TO_ARABIC_STATUS = {
+    new: "جديد",
+    preparing: "قيد التجهيز",
+    shipped: "تم الشحن",
+    delivered: "تم التسليم",
+    cancelled: "ملغي",
+  };
+
   async function fetchOrders() {
     setOrdersLoading(true);
     const { data, error } = await supabase
@@ -2720,7 +2728,14 @@ export default function Admin() {
       .select("*")
       .eq("store_id", currentStoreId)
       .order("created_at", { ascending: false });
-    if (!error) setOrders(data || []);
+    if (!error) {
+      const normalized = (data || []).map((o) => ({
+        ...o,
+        raw_status: o.status,
+        status: DB_TO_ARABIC_STATUS[o.status] || o.status || "جديد",
+      }));
+      setOrders(normalized);
+    }
     setOrdersLoading(false);
   }
 
