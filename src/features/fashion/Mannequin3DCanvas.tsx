@@ -5,13 +5,18 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 export type CameraPreset = "front" | "side" | "back" | "shoes";
+export type TopGarmentStyle = "jacket" | "hoodie" | "shirt" | "tshirt";
+export type ShoeGarmentStyle = "sneaker" | "formal";
+export type MannequinGender = "male" | "female";
 
 interface Mannequin3DCanvasProps {
+  gender?: MannequinGender;
   topColor: string;
-  topStyle: "jacket" | "shirt";
+  topStyle: TopGarmentStyle;
   pantsColor: string;
   shoeColor: string;
   shoeAccentColor: string;
+  shoeStyle?: ShoeGarmentStyle;
   autoRotate: boolean;
   cameraPreset: CameraPreset;
   presetTrigger: number;
@@ -20,18 +25,18 @@ interface Mannequin3DCanvasProps {
 /**
  * Creates a smooth, anatomically proportioned, completely featureless human head geometry.
  * Follows natural skull, temples, cheek plane, jawline, and chin proportions with zero
- * facial features (no eyes, nose, mouth, ears) — exactly like a high-end luxury fashion mannequin.
+ * facial features (no eyes, nose, mouth, ears) — like a luxury fashion mannequin.
  */
 function createSeamlessFacelessHead() {
   const slices = [
-    { y: -0.072, rx: 0.001, rz: 0.001, z: 0.034 }, // neck junction
-    { y: -0.058, rx: 0.035, rz: 0.045, z: 0.029 }, // chin contour
-    { y: -0.028, rx: 0.058, rz: 0.074, z: 0.022 }, // jawline curve
-    { y: 0.015, rx: 0.070, rz: 0.089, z: 0.016 },  // cheekbone plane
-    { y: 0.068, rx: 0.074, rz: 0.096, z: 0.010 },  // temples / forehead
-    { y: 0.118, rx: 0.069, rz: 0.091, z: 0.004 },  // upper cranium
-    { y: 0.156, rx: 0.047, rz: 0.061, z: 0.002 },  // crown slope
-    { y: 0.174, rx: 0.001, rz: 0.001, z: 0.002 },  // skull apex
+    { y: -0.072, rx: 0.001, rz: 0.001, z: 0.034 },
+    { y: -0.058, rx: 0.035, rz: 0.045, z: 0.029 },
+    { y: -0.028, rx: 0.058, rz: 0.074, z: 0.022 },
+    { y: 0.015, rx: 0.070, rz: 0.089, z: 0.016 },
+    { y: 0.068, rx: 0.074, rz: 0.096, z: 0.010 },
+    { y: 0.118, rx: 0.069, rz: 0.091, z: 0.004 },
+    { y: 0.156, rx: 0.047, rz: 0.061, z: 0.002 },
+    { y: 0.174, rx: 0.001, rz: 0.001, z: 0.002 },
   ];
   const radialSegments = 48;
   const positions: number[] = [];
@@ -69,18 +74,262 @@ function createSeamlessFacelessHead() {
 }
 
 /**
+ * Builds a sculpted 3D sneaker mesh attached to a foot bone.
+ */
+function createSneakerMesh(
+  shoeMat: THREE.Material,
+  accentMat: THREE.Material,
+  soleMat: THREE.Material
+) {
+  const group = new THREE.Group();
+
+  // Rubber midsole
+  const sole = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.032, 0.255), soleMat);
+  sole.position.set(0, -0.056, 0.048);
+  sole.castShadow = true;
+  sole.receiveShadow = true;
+  group.add(sole);
+
+  // Main upper body
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.072, 0.215), shoeMat);
+  upper.position.set(0, -0.012, 0.036);
+  upper.castShadow = true;
+  upper.receiveShadow = true;
+  group.add(upper);
+
+  // Rounded toe box
+  const toe = new THREE.Mesh(new THREE.SphereGeometry(0.049, 20, 16), shoeMat);
+  toe.scale.set(0.96, 0.65, 1.35);
+  toe.position.set(0, -0.024, 0.128);
+  toe.castShadow = true;
+  group.add(toe);
+
+  // High-top ankle collar
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.050, 0.075, 24), accentMat);
+  collar.position.set(0, 0.042, -0.022);
+  collar.castShadow = true;
+  group.add(collar);
+
+  // Side accent stripes
+  for (const side of [-1, 1]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.022, 0.11), accentMat);
+    stripe.position.set(side * 0.048, -0.010, 0.038);
+    stripe.rotation.x = 0.18;
+    group.add(stripe);
+  }
+
+  // Crisp lace bars
+  for (let i = 0; i < 4; i++) {
+    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.006, 0.008), soleMat);
+    lace.position.set(0, 0.024 - i * 0.009, 0.048 + i * 0.019);
+    group.add(lace);
+  }
+
+  return group;
+}
+
+/**
+ * Builds bone-attached 3D garment detail groups so switching between Jacket, Hoodie,
+ * Shirt, and T-Shirt visibly changes the mannequin's 3D silhouette & details.
+ */
+function buildGarmentAttachments(
+  model: THREE.Object3D,
+  topMat: THREE.Material,
+  skinMat: THREE.Material,
+  metalMat: THREE.Material,
+  cordMat: THREE.Material
+) {
+  const spine2 = model.getObjectByName("Spine2");
+  const spine1 = model.getObjectByName("Spine1");
+  const neck = model.getObjectByName("Neck");
+  const leftArm = model.getObjectByName("LeftArm");
+  const rightArm = model.getObjectByName("RightArm");
+  const leftForeArm = model.getObjectByName("LeftForeArm");
+  const rightForeArm = model.getObjectByName("RightForeArm");
+
+  const groups: Record<TopGarmentStyle, THREE.Object3D[]> = {
+    jacket: [],
+    hoodie: [],
+    shirt: [],
+    tshirt: [],
+  };
+
+  if (spine2) {
+    // ── JACKET (Bomber / Chore) ──
+    const jacketChest = new THREE.Group();
+    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.38, 0.014), metalMat);
+    zipper.position.set(0, 0.02, 0.128);
+    jacketChest.add(zipper);
+
+    const standCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.074, 0.078, 0.055, 28, 1, true, -Math.PI * 0.65, Math.PI * 1.3),
+      topMat
+    );
+    standCollar.position.set(0, 0.215, 0.006);
+    jacketChest.add(standCollar);
+
+    for (const s of [-1, 1]) {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.075, 0.016), topMat);
+      pocket.position.set(s * 0.088, -0.05, 0.118);
+      pocket.castShadow = true;
+      jacketChest.add(pocket);
+    }
+    spine2.add(jacketChest);
+    groups.jacket.push(jacketChest);
+
+    // ── HOODIE ──
+    const hoodieChest = new THREE.Group();
+    const hoodShell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.115, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.65),
+      topMat
+    );
+    hoodShell.scale.set(0.95, 0.72, 1.05);
+    hoodShell.position.set(0, 0.21, -0.058);
+    hoodShell.rotation.x = 0.52;
+    hoodShell.castShadow = true;
+    hoodieChest.add(hoodShell);
+
+    const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.018, 12, 32), topMat);
+    hoodRim.rotation.x = Math.PI / 2 - 0.18;
+    hoodRim.position.set(0, 0.205, 0.006);
+    hoodieChest.add(hoodRim);
+
+    for (const s of [-1, 1]) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.14, 8), cordMat);
+      cord.position.set(s * 0.026, 0.115, 0.125);
+      hoodieChest.add(cord);
+    }
+    spine2.add(hoodieChest);
+    groups.hoodie.push(hoodieChest);
+
+    // ── CLASSIC SHIRT ──
+    const shirtChest = new THREE.Group();
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.36, 0.012), topMat);
+    placket.position.set(0, 0.02, 0.126);
+    shirtChest.add(placket);
+
+    for (let b = 0; b < 4; b++) {
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.005, 12), cordMat);
+      btn.rotation.x = Math.PI / 2;
+      btn.position.set(0, 0.13 - b * 0.068, 0.133);
+      shirtChest.add(btn);
+    }
+
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.036, 0.014), topMat);
+      wing.position.set(s * 0.038, 0.195, 0.068);
+      wing.rotation.set(0.35, s * -0.45, s * 0.22);
+      shirtChest.add(wing);
+    }
+    spine2.add(shirtChest);
+    groups.shirt.push(shirtChest);
+
+    // ── T-SHIRT ──
+    const teeChest = new THREE.Group();
+    const crewCollar = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.011, 10, 32), topMat);
+    crewCollar.rotation.x = Math.PI / 2 - 0.12;
+    crewCollar.position.set(0, 0.205, 0.01);
+    teeChest.add(crewCollar);
+    spine2.add(teeChest);
+    groups.tshirt.push(teeChest);
+  }
+
+  if (spine1) {
+    const kangarooPocket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.024), topMat);
+    kangarooPocket.position.set(0, -0.02, 0.118);
+    kangarooPocket.castShadow = true;
+    spine1.add(kangarooPocket);
+    groups.hoodie.push(kangarooPocket);
+  }
+
+  // Short-sleeve visual cuffs + bare forearms for T-Shirt
+  for (const arm of [leftArm, rightArm]) {
+    if (!arm) continue;
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.010, 10, 24), topMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, 0.16, 0);
+    arm.add(cuff);
+    groups.tshirt.push(cuff);
+  }
+
+  for (const foreArm of [leftForeArm, rightForeArm]) {
+    if (!foreArm) continue;
+    const bareForeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.034, 0.25, 20), skinMat);
+    bareForeArm.position.set(0, 0.12, 0);
+    bareForeArm.castShadow = true;
+    foreArm.add(bareForeArm);
+    groups.tshirt.push(bareForeArm);
+  }
+
+  if (neck) {
+    const neckCollarCover = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.04, 24), skinMat);
+    neckCollarCover.position.set(0, 0.015, 0);
+    neck.add(neckCollarCover);
+    groups.tshirt.push(neckCollarCover);
+  }
+
+  return groups;
+}
+
+/**
+ * Applies male or female anatomical proportions to the GLB skeleton and grounds feet cleanly.
+ */
+function applyGenderProportions(
+  model: THREE.Object3D,
+  baseSizeY: number,
+  smoothHead: THREE.Object3D | null,
+  gender: MannequinGender
+) {
+  const targetHeight = gender === "female" ? 1.68 : 1.76;
+  const scale = targetHeight / (baseSizeY || 1.76);
+  model.scale.setScalar(scale);
+
+  const spine2 = model.getObjectByName("Spine2");
+  const spine1 = model.getObjectByName("Spine1");
+  const spine = model.getObjectByName("Spine");
+  const hips = model.getObjectByName("Hips");
+  const lShoulder = model.getObjectByName("LeftShoulder");
+  const rShoulder = model.getObjectByName("RightShoulder");
+
+  if (gender === "female") {
+    if (spine2) spine2.scale.set(0.87, 1.0, 0.91);
+    if (spine1) spine1.scale.set(0.83, 1.0, 0.85);
+    if (spine) spine.scale.set(0.86, 1.0, 0.90);
+    if (hips) hips.scale.set(1.06, 1.0, 1.04);
+    if (lShoulder) lShoulder.scale.set(0.90, 1.0, 0.90);
+    if (rShoulder) rShoulder.scale.set(0.90, 1.0, 0.90);
+    if (smoothHead) smoothHead.scale.set(0.93, 0.97, 0.93);
+  } else {
+    if (spine2) spine2.scale.set(1, 1, 1);
+    if (spine1) spine1.scale.set(1, 1, 1);
+    if (spine) spine.scale.set(1, 1, 1);
+    if (hips) hips.scale.set(1, 1, 1);
+    if (lShoulder) lShoulder.scale.set(1, 1, 1);
+    if (rShoulder) rShoulder.scale.set(1, 1, 1);
+    if (smoothHead) smoothHead.scale.set(1, 1, 1);
+  }
+
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+  model.position.set(model.position.x - center.x, model.position.y + (0.016 - box.min.y), model.position.z - center.z);
+}
+
+/**
  * Realistic Faceless 3D Human Fashion Model:
- * - Real human anatomy: natural shoulder slope, human arms, 5-finger hands, natural legs and posture.
- * - Smooth, seamless, completely featureless head in warm beige human skin (no eyes/nose/mouth/ears).
- * - Real tailored garments with dynamic color customization and realistic fabric rendering.
- * - OrbitControls 360° interactive rotation, preset camera angles, and luxury studio lighting.
+ * - Supports Male & Female anatomical proportions via GLB skeleton scaling.
+ * - Supports 4 Top Garment Templates (jacket, hoodie, shirt, tshirt) + Sneakers/Formal shoes.
+ * - Smooth, seamless, completely featureless head in warm beige human skin.
  */
 export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
+  gender = "male",
   topColor,
   topStyle,
   pantsColor,
   shoeColor,
   shoeAccentColor,
+  shoeStyle = "sneaker",
   autoRotate,
   cameraPreset,
   presetTrigger,
@@ -93,6 +342,13 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     topMat?: THREE.MeshStandardMaterial;
     pantsMat?: THREE.MeshStandardMaterial;
     shoeMat?: THREE.MeshStandardMaterial;
+    shoeAccentMat?: THREE.MeshStandardMaterial;
+    model?: THREE.Object3D;
+    baseSizeY?: number;
+    smoothHead?: THREE.Object3D | null;
+    garmentGroups?: Record<TopGarmentStyle, THREE.Object3D[]>;
+    sneakerMeshes?: THREE.Object3D[];
+    formalFootwearMesh?: THREE.Object3D | null;
   }>({});
 
   useEffect(() => {
@@ -134,8 +390,7 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     controls.update();
 
     // Soft Editorial Fashion Studio Lighting
-    const hemiLight = new THREE.HemisphereLight("#fffaf2", "#27272a", 0.95);
-    scene.add(hemiLight);
+    scene.add(new THREE.HemisphereLight("#fffaf2", "#27272a", 0.95));
 
     const keyLight = new THREE.DirectionalLight("#fff8ee", 2.1);
     keyLight.position.set(2.4, 4.2, 3.4);
@@ -179,32 +434,20 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     glassBase.receiveShadow = true;
     scene.add(glassBase);
 
-    // Warm Natural Beige Human Skin Material (consistent across head, neck, and hands)
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: "#d9b398",
-      roughness: 0.64,
-      metalness: 0.02,
-    });
-
+    const skinMat = new THREE.MeshStandardMaterial({ color: "#d9b398", roughness: 0.64, metalness: 0.02 });
     const topMat = new THREE.MeshStandardMaterial({
       color: topColor,
-      roughness: topStyle === "shirt" ? 0.86 : 0.76,
+      roughness: topStyle === "shirt" || topStyle === "tshirt" ? 0.86 : 0.76,
       metalness: 0.02,
     });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.86, metalness: 0.02 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.52, metalness: 0.05 });
+    const shoeAccentMat = new THREE.MeshStandardMaterial({ color: shoeAccentColor, roughness: 0.55, metalness: 0.04 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: "#f3f4f6", roughness: 0.82, metalness: 0.0 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: "#94a3b8", roughness: 0.35, metalness: 0.75 });
+    const cordMat = new THREE.MeshStandardMaterial({ color: "#e7e5e4", roughness: 0.9, metalness: 0.0 });
 
-    const pantsMat = new THREE.MeshStandardMaterial({
-      color: pantsColor,
-      roughness: 0.86,
-      metalness: 0.02,
-    });
-
-    const shoeMat = new THREE.MeshStandardMaterial({
-      color: shoeColor,
-      roughness: 0.52,
-      metalness: 0.05,
-    });
-
-    sceneRefs.current = { camera, controls, topMat, pantsMat, shoeMat };
+    sceneRefs.current = { camera, controls, topMat, pantsMat, shoeMat, shoeAccentMat };
 
     let disposed = false;
     const loader = new GLTFLoader();
@@ -214,23 +457,17 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
         if (disposed) return;
         const model = gltf.scene;
 
-        // Normalize model height to 1.76m standing cleanly on the glass pedestal (y = 0.016)
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const scale = 1.76 / (size.y || 1.76);
-        model.scale.setScalar(scale);
+        const initialBox = new THREE.Box3().setFromObject(model);
+        const initialSize = new THREE.Vector3();
+        initialBox.getSize(initialSize);
+        const baseSizeY = initialSize.y || 1.76;
 
-        box.setFromObject(model);
-        const center = new THREE.Vector3();
-        box.getCenter(center);
-        model.position.set(-center.x, 0.016 - box.min.y, -center.z);
+        let formalFootwearMesh: THREE.Object3D | null = null;
 
         model.traverse((obj: any) => {
           if (!obj.isMesh) return;
           const name = obj.name || "";
 
-          // Hide all facial features, eyes, teeth, beard, and headwear
           if (
             name === "EyeLeft" ||
             name === "EyeRight" ||
@@ -262,30 +499,59 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
             if (origNormal) shoeMat.normalMap = origNormal;
             shoeMat.needsUpdate = true;
             obj.material = shoeMat;
+            formalFootwearMesh = obj;
           }
         });
 
-        // Attach seamless, featureless human head directly to the Head bone and bridge neck cleanly
         const neckBone = model.getObjectByName("Neck");
         if (neckBone) {
-          const neckBridge = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.048, 0.058, 0.14, 32),
-            skinMat
-          );
+          const neckBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.14, 32), skinMat);
           neckBridge.position.set(0, 0.055, -0.002);
           neckBridge.castShadow = true;
           neckBridge.receiveShadow = true;
           neckBone.add(neckBridge);
         }
 
+        let smoothHead: THREE.Object3D | null = null;
         const headBone = model.getObjectByName("Head");
         if (headBone) {
-          const smoothHead = new THREE.Mesh(createSeamlessFacelessHead(), skinMat);
+          smoothHead = new THREE.Mesh(createSeamlessFacelessHead(), skinMat);
           smoothHead.castShadow = true;
           smoothHead.receiveShadow = true;
           smoothHead.position.set(0, 0.024, 0.004);
           headBone.add(smoothHead);
         }
+
+        const garmentGroups = buildGarmentAttachments(model, topMat, skinMat, metalMat, cordMat);
+
+        const sneakerMeshes: THREE.Object3D[] = [];
+        for (const footName of ["LeftFoot", "RightFoot"]) {
+          const footBone = model.getObjectByName(footName);
+          if (footBone) {
+            const sneaker = createSneakerMesh(shoeMat, shoeAccentMat, soleMat);
+            footBone.add(sneaker);
+            sneakerMeshes.push(sneaker);
+          }
+        }
+
+        sceneRefs.current.model = model;
+        sceneRefs.current.baseSizeY = baseSizeY;
+        sceneRefs.current.smoothHead = smoothHead;
+        sceneRefs.current.garmentGroups = garmentGroups;
+        sceneRefs.current.sneakerMeshes = sneakerMeshes;
+        sceneRefs.current.formalFootwearMesh = formalFootwearMesh;
+
+        applyGenderProportions(model, baseSizeY, smoothHead, gender);
+
+        // Apply initial visibility
+        (Object.keys(garmentGroups) as TopGarmentStyle[]).forEach((styleKey) => {
+          garmentGroups[styleKey].forEach((g) => {
+            g.visible = styleKey === topStyle;
+          });
+        });
+        const showSneaker = shoeStyle === "sneaker";
+        sneakerMeshes.forEach((s) => (s.visible = showSneaker));
+        if (formalFootwearMesh) formalFootwearMesh.visible = !showSneaker;
 
         scene.add(model);
         setLoadingModel(false);
@@ -331,15 +597,41 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     };
   }, []);
 
+  // Update colors, garment style visibility, and shoe style
   useEffect(() => {
     const refs = sceneRefs.current;
     if (refs.topMat) {
       refs.topMat.color.set(topColor);
-      refs.topMat.roughness = topStyle === "shirt" ? 0.88 : 0.74;
+      refs.topMat.roughness = topStyle === "shirt" || topStyle === "tshirt" ? 0.88 : 0.74;
     }
     if (refs.pantsMat) refs.pantsMat.color.set(pantsColor);
     if (refs.shoeMat) refs.shoeMat.color.set(shoeColor);
-  }, [topColor, topStyle, pantsColor, shoeColor, shoeAccentColor]);
+    if (refs.shoeAccentMat) refs.shoeAccentMat.color.set(shoeAccentColor);
+
+    if (refs.garmentGroups) {
+      (Object.keys(refs.garmentGroups) as TopGarmentStyle[]).forEach((styleKey) => {
+        refs.garmentGroups![styleKey].forEach((g) => {
+          g.visible = styleKey === topStyle;
+        });
+      });
+    }
+
+    const showSneaker = shoeStyle === "sneaker";
+    if (refs.sneakerMeshes) {
+      refs.sneakerMeshes.forEach((s) => (s.visible = showSneaker));
+    }
+    if (refs.formalFootwearMesh) {
+      refs.formalFootwearMesh.visible = !showSneaker;
+    }
+  }, [topColor, topStyle, pantsColor, shoeColor, shoeAccentColor, shoeStyle]);
+
+  // Update Male / Female mannequin proportions dynamically
+  useEffect(() => {
+    const { model, baseSizeY, smoothHead } = sceneRefs.current;
+    if (model && baseSizeY) {
+      applyGenderProportions(model, baseSizeY, smoothHead || null, gender);
+    }
+  }, [gender]);
 
   useEffect(() => {
     if (sceneRefs.current.controls) {

@@ -1,7 +1,13 @@
 // @ts-nocheck
 import React, { useMemo, useState } from "react";
-import { Sparkles, ShoppingBag, Check, X, Layers, RotateCw, Eye, Footprints, Shirt } from "lucide-react";
-import { Mannequin3DCanvas, CameraPreset } from "./Mannequin3DCanvas";
+import { Sparkles, ShoppingBag, Check, X, Layers, RotateCw, Eye, Footprints, Shirt, User } from "lucide-react";
+import {
+  Mannequin3DCanvas,
+  CameraPreset,
+  TopGarmentStyle,
+  ShoeGarmentStyle,
+  MannequinGender,
+} from "./Mannequin3DCanvas";
 
 interface VardeVirtualTryOnProps {
   assets: any[];
@@ -67,6 +73,10 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
   const [shoeSize, setShoeSize] = useState("42");
   const [shoeColor, setShoeColor] = useState(SHOE_COLORS[0]);
 
+  const [mannequinGender, setMannequinGender] = useState<MannequinGender>("male");
+  const [topStyleOverride, setTopStyleOverride] = useState<TopGarmentStyle | null>(null);
+  const [shoeStyleOverride, setShoeStyleOverride] = useState<ShoeGarmentStyle | null>(null);
+
   const [autoRotate, setAutoRotate] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("front");
   const [presetTrigger, setPresetTrigger] = useState(0);
@@ -75,10 +85,22 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
   const currentTop = topItems[selectedTopIdx] || null;
   const currentShoe = shoeItems[selectedShoeIdx] || null;
 
-  const topStyle: "jacket" | "shirt" = useMemo(() => {
+  const detectedTopStyle: TopGarmentStyle = useMemo(() => {
     const label = `${currentTop?.category || ""} ${currentTop?.title || ""}`.toLowerCase();
-    return /shirt|tee|polo|قميص|تيشيرت/.test(label) ? "shirt" : "jacket";
+    if (/hoodie|sweatshirt|هودي|بلوفر|سويت/.test(label)) return "hoodie";
+    if (/t-shirt|tshirt|tee|تيشيرت|تي شيرت/.test(label)) return "tshirt";
+    if (/shirt|polo|قميص|بولو/.test(label)) return "shirt";
+    return "jacket";
   }, [currentTop]);
+
+  const detectedShoeStyle: ShoeGarmentStyle = useMemo(() => {
+    const label = `${currentShoe?.category || ""} ${currentShoe?.title || ""}`.toLowerCase();
+    if (/formal|oxford|loafer|boot|رسمي|كلاسيك|لوفر/.test(label)) return "formal";
+    return "sneaker";
+  }, [currentShoe]);
+
+  const topStyle = topStyleOverride ?? detectedTopStyle;
+  const shoeStyle = shoeStyleOverride ?? detectedShoeStyle;
 
   const totalOutfitPrice = Number(currentTop?.price || 0) + Number(currentShoe?.price || 0);
 
@@ -120,6 +142,30 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Male / Female Mannequin Switcher */}
+          <div className="flex items-center bg-neutral-900 border border-white/15 rounded-xl p-1">
+            {(
+              [
+                { id: "male", label: "رجالي" },
+                { id: "female", label: "نسائي" },
+              ] as const
+            ).map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setMannequinGender(g.id)}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  mannequinGender === g.id
+                    ? "bg-amber-400 text-black shadow-sm"
+                    : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>{g.label}</span>
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={onOpenSneakerStage}
@@ -144,11 +190,13 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
         {/* Right/Center: 3D Stage */}
         <div className="lg:col-span-7 relative bg-neutral-900/70 border border-white/10 rounded-3xl p-2 flex flex-col min-h-[400px] lg:min-h-0">
           <Mannequin3DCanvas
+            gender={mannequinGender}
             topColor={topColor.hex}
             topStyle={topStyle}
             pantsColor={pantsColor.hex}
             shoeColor={shoeColor.main}
             shoeAccentColor={shoeColor.accent}
+            shoeStyle={shoeStyle}
             autoRotate={autoRotate}
             cameraPreset={cameraPreset}
             presetTrigger={presetTrigger}
@@ -213,7 +261,10 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSelectedTopIdx(idx)}
+                    onClick={() => {
+                      setSelectedTopIdx(idx);
+                      setTopStyleOverride(null);
+                    }}
                     className={`flex items-center justify-between px-3 py-2 rounded-xl text-right text-xs transition cursor-pointer border ${
                       selectedTopIdx === idx
                         ? "bg-amber-400/15 border-amber-400 text-white"
@@ -229,7 +280,56 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
               <p className="text-xs text-neutral-400 mb-3">لا توجد ملابس مضافة في المتجر حالياً (عرض افتراضي).</p>
             )}
 
+            {/* 3D Garment Template Switcher */}
+            <div className="flex items-center gap-1.5 mb-2.5 flex-wrap">
+              <span className="text-[11px] text-neutral-400 ml-1">القصة 3D:</span>
+              {(
+                [
+                  { id: "jacket", label: "جاكيت" },
+                  { id: "hoodie", label: "هودي" },
+                  { id: "shirt", label: "قميص" },
+                  { id: "tshirt", label: "تيشيرت" },
+                ] as const
+              ).map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => setTopStyleOverride(tpl.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                    topStyle === tpl.id
+                      ? "bg-amber-400/20 text-amber-300 border border-amber-400/50"
+                      : "bg-white/5 text-neutral-300 hover:bg-white/10 border border-transparent"
+                  }`}
+                >
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+
             {/* Top Color + Size */}
+            <div className="flex items-center gap-1.5 mb-2.5">
+              <span className="text-[11px] text-neutral-400 ml-1">شكل الحذاء 3D:</span>
+              {(
+                [
+                  { id: "sneaker", label: "سنيكرز" },
+                  { id: "formal", label: "كلاسيكي" },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setShoeStyleOverride(st.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                    shoeStyle === st.id
+                      ? "bg-amber-400/20 text-amber-300 border border-amber-400/50"
+                      : "bg-white/5 text-neutral-300 hover:bg-white/10 border border-transparent"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
               <div className="flex items-center gap-1.5">
                 {TOP_COLORS.map((c) => (
@@ -305,7 +405,10 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSelectedShoeIdx(idx)}
+                    onClick={() => {
+                      setSelectedShoeIdx(idx);
+                      setShoeStyleOverride(null);
+                    }}
                     className={`flex items-center justify-between px-3 py-2 rounded-xl text-right text-xs transition cursor-pointer border ${
                       selectedShoeIdx === idx
                         ? "bg-amber-400/15 border-amber-400 text-white"
@@ -320,6 +423,29 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
             ) : (
               <p className="text-xs text-neutral-400 mb-3">لا توجد أحذية مضافة في المتجر حالياً (عرض افتراضي).</p>
             )}
+
+            <div className="flex items-center gap-1.5 mb-2.5">
+              <span className="text-[11px] text-neutral-400 ml-1">شكل الحذاء 3D:</span>
+              {(
+                [
+                  { id: "sneaker", label: "سنيكرز" },
+                  { id: "formal", label: "كلاسيكي" },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setShoeStyleOverride(st.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                    shoeStyle === st.id
+                      ? "bg-amber-400/20 text-amber-300 border border-amber-400/50"
+                      : "bg-white/5 text-neutral-300 hover:bg-white/10 border border-transparent"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
               <div className="flex items-center gap-1.5">
