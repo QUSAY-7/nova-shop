@@ -16,18 +16,82 @@ interface Mannequin3DCanvasProps {
   presetTrigger: number;
 }
 
-/**
- * Helper to create an organic tapered limb along a 3D curve using LatheGeometry or Tube.
- */
-function createLatheLimb(points: [number, number][], radialSegments = 28) {
-  const vec2 = points.map(([r, y]) => new THREE.Vector2(r, y));
-  return new THREE.LatheGeometry(vec2, radialSegments);
+function createLathe(points: [number, number][], radialSegments = 40) {
+  const geo = new THREE.LatheGeometry(
+    points.map(([r, y]) => new THREE.Vector2(r, y)),
+    radialSegments
+  );
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
- * Realistic faceless human-proportioned fashion mannequin (VARDE Studio style).
- * Natural human silhouette, sculpted hair, faceless head, tailored shirt/jacket & trousers,
- * and warm architectural studio lighting with 360° OrbitControls.
+ * Creates a smooth tapered tube along a 3D CatmullRomCurve3 so limbs have
+ * natural anatomical curvature (shoulders, elbows, wrists, thighs, calves)
+ * with zero stiff cylinder joints.
+ */
+function createTaperedLimb(
+  curvePoints: THREE.Vector3[],
+  radii: number[],
+  tubularSegments = 32,
+  radialSegments = 24
+) {
+  const curve = new THREE.CatmullRomCurve3(curvePoints);
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+
+    // Interpolate radius smoothly along radii array
+    const scaled = t * (radii.length - 1);
+    const idx = Math.min(Math.floor(scaled), radii.length - 2);
+    const frac = scaled - idx;
+    const r = radii[idx] * (1 - frac) + radii[idx + 1] * frac;
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const v = (j / radialSegments) * Math.PI * 2;
+      const sin = Math.sin(v);
+      const cos = -Math.cos(v);
+
+      const vx = p.x + r * (cos * N.x + sin * B.x);
+      const vy = p.y + r * (cos * N.y + sin * B.y);
+      const vz = p.z + r * (cos * N.z + sin * B.z);
+
+      positions.push(vx, vy, vz);
+      uvs.push(j / radialSegments, t);
+    }
+  }
+
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * (radialSegments + 1) + j;
+      const b = (i + 1) * (radialSegments + 1) + j;
+      const c = (i + 1) * (radialSegments + 1) + (j + 1);
+      const d = i * (radialSegments + 1) + (j + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Premium, anatomically proportioned, completely faceless 3D fashion mannequin.
+ * - Zero facial features (no eyes, nose, mouth, ears, or hair).
+ * - Matte high-fashion mannequin surface with natural studio shading.
+ * - Smooth anatomical limbs and tailored non-clipping garments.
  */
 export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
   topColor,
@@ -62,11 +126,11 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     const height = container.clientHeight || 560;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#2a2119");
-    scene.fog = new THREE.Fog("#2a2119", 6.5, 13);
+    scene.background = new THREE.Color("#141416");
+    scene.fog = new THREE.Fog("#141416", 6.5, 13);
 
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
-    camera.position.set(0.22, 1.34, 3.25);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
+    camera.position.set(0.24, 1.28, 3.35);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(width, height);
@@ -74,7 +138,7 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15;
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
@@ -87,71 +151,56 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     controls.maxDistance = 5.0;
     controls.minPolarAngle = 0.35;
     controls.maxPolarAngle = Math.PI / 2 - 0.02;
-    controls.target.set(0, 0.98, 0);
+    controls.target.set(0, 0.96, 0);
     controls.autoRotate = autoRotate;
-    controls.autoRotateSpeed = 1.1;
+    controls.autoRotateSpeed = 0.9;
     controls.update();
 
-    // Warm Architectural Boutique Studio Lighting
-    const hemiLight = new THREE.HemisphereLight("#fff1e0", "#3a2c20", 0.85);
+    // Editorial Studio Lighting
+    const hemiLight = new THREE.HemisphereLight("#f8fafc", "#1c1917", 0.85);
     scene.add(hemiLight);
 
-    const sunKey = new THREE.DirectionalLight("#ffe8cc", 2.2);
-    sunKey.position.set(2.6, 4.2, 3.4);
-    sunKey.castShadow = true;
-    sunKey.shadow.mapSize.set(1024, 1024);
-    sunKey.shadow.bias = -0.0005;
-    scene.add(sunKey);
+    const keyLight = new THREE.DirectionalLight("#fff8f0", 2.2);
+    keyLight.position.set(2.5, 4.4, 3.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
 
-    const warmFill = new THREE.DirectionalLight("#f5d0a9", 0.75);
-    warmFill.position.set(-2.8, 2.2, 1.8);
-    scene.add(warmFill);
+    const fillLight = new THREE.DirectionalLight("#dbeafe", 0.8);
+    fillLight.position.set(-2.8, 2.4, 1.8);
+    scene.add(fillLight);
 
-    const backRim = new THREE.SpotLight("#fbbf24", 1.8, 10, Math.PI / 4, 0.7);
-    backRim.position.set(-1.2, 3.1, -2.9);
-    scene.add(backRim);
+    const rimLight = new THREE.SpotLight("#f59e0b", 1.8, 10, Math.PI / 4, 0.75);
+    backRimPosition(rimLight);
+    scene.add(rimLight);
 
-    // Warm Architectural Studio Floor & Backdrop Arch
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: "#3d3025",
-      roughness: 0.78,
-      metalness: 0.05,
-    });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.5, 64), floorMat);
+    function backRimPosition(light: THREE.SpotLight) {
+      light.position.set(-1.3, 3.2, -3.0);
+    }
+
+    // Minimalist Gallery Pedestal & Studio Floor
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(4.5, 64),
+      new THREE.MeshStandardMaterial({ color: "#1a1a1e", roughness: 0.85, metalness: 0.05 })
+    );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const podiumMat = new THREE.MeshStandardMaterial({
-      color: "#524133",
-      roughness: 0.65,
+    const glassBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.56, 0.58, 0.022, 64),
+      new THREE.MeshStandardMaterial({ color: "#27272a", roughness: 0.25, metalness: 0.55 })
+    );
+    glassBase.position.y = 0.011;
+    glassBase.receiveShadow = true;
+    scene.add(glassBase);
+
+    // High-Fashion Faceless Matte Mannequin Material (No plastic shine, no facial details)
+    const mannequinMat = new THREE.MeshStandardMaterial({
+      color: "#2b2b30",
+      roughness: 0.58,
       metalness: 0.08,
-    });
-    const podium = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.94, 0.05, 64), podiumMat);
-    podium.position.y = -0.025;
-    podium.receiveShadow = true;
-    scene.add(podium);
-
-    const archWallMat = new THREE.MeshStandardMaterial({
-      color: "#7c5f44",
-      roughness: 0.9,
-      metalness: 0.02,
-    });
-    const archBack = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 4.2, 48, 1, true, Math.PI * 0.72, Math.PI * 0.56), archWallMat);
-    archBack.material.side = THREE.BackSide;
-    archBack.position.set(0, 2.0, -0.35);
-    scene.add(archBack);
-
-    // Materials (Natural Human Skin + Hair + Tailored Fabrics)
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: "#d4a383", // Natural warm human skin tone, faceless mannequin
-      roughness: 0.62,
-      metalness: 0.02,
-    });
-    const hairMat = new THREE.MeshStandardMaterial({
-      color: "#1e1916", // Dark textured sculpted hair
-      roughness: 0.88,
-      metalness: 0.04,
     });
     const topMat = new THREE.MeshStandardMaterial({
       color: topColor,
@@ -161,7 +210,7 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     const collarMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(topColor).offsetHSL(0, 0, -0.05),
       roughness: 0.78,
-      metalness: 0.03,
+      metalness: 0.04,
     });
     const pantsMat = new THREE.MeshStandardMaterial({
       color: pantsColor,
@@ -171,7 +220,7 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     const shoeMat = new THREE.MeshStandardMaterial({
       color: shoeColor,
       roughness: 0.48,
-      metalness: 0.05,
+      metalness: 0.06,
     });
     const shoeAccentMat = new THREE.MeshStandardMaterial({
       color: shoeAccentColor,
@@ -179,271 +228,242 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
       metalness: 0.08,
     });
     const soleMat = new THREE.MeshStandardMaterial({
-      color: "#f5f5f4",
+      color: "#f4f4f5",
       roughness: 0.65,
       metalness: 0.02,
     });
 
     const character = new THREE.Group();
 
-    // 1. Faceless Human Head & Jawline + Sculpted Hair
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.71, 0.01);
-
-    const headGeo = createLatheLimb([
-      [0.0, -0.105],   // chin tip
-      [0.042, -0.092], // jawline
-      [0.072, -0.055], // cheeks
-      [0.084, 0.0],    // mid head
-      [0.082, 0.052],  // forehead
-      [0.062, 0.095],  // upper skull
-      [0.0, 0.112],    // crown
-    ], 32);
-    const headMesh = new THREE.Mesh(headGeo, skinMat);
-    headMesh.scale.set(0.94, 1.0, 1.08);
+    // 1. Completely Smooth, Seamless, Faceless Head (NO eyes, nose, mouth, ears, or hair)
+    const headGeo = createLathe([
+      [0.0, -0.098],   // smooth chin
+      [0.038, -0.086], // lower jaw
+      [0.066, -0.048], // cheek plane
+      [0.078, 0.005],  // temples
+      [0.076, 0.055],  // forehead
+      [0.056, 0.094],  // upper cranium
+      [0.0, 0.11],     // crown
+    ], 48);
+    const headMesh = new THREE.Mesh(headGeo, mannequinMat);
+    headMesh.scale.set(0.92, 1.02, 1.08);
+    headMesh.position.set(0, 1.69, 0.012);
     headMesh.castShadow = true;
-    headGroup.add(headMesh);
+    character.add(headMesh);
 
-    // Subtle Ears (human cue without facial features)
-    [-1, 1].forEach((side) => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 12), skinMat);
-      ear.scale.set(0.45, 1.25, 0.75);
-      ear.position.set(side * 0.079, -0.005, -0.005);
-      headGroup.add(ear);
-    });
-
-    // Sculpted Modern Hair Cap (gives immediate human presence, still faceless)
-    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.087, 28, 24, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-    hairTop.scale.set(0.96, 0.96, 1.12);
-    hairTop.position.set(0, 0.024, -0.008);
-    hairTop.rotation.x = -0.18;
-    hairTop.castShadow = true;
-    headGroup.add(hairTop);
-
-    const hairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.058, 0.09, 24, 1, false, Math.PI * 0.55, Math.PI * 0.9), hairMat);
-    hairBack.position.set(0, -0.018, -0.02);
-    headGroup.add(hairBack);
-
-    character.add(headGroup);
-
-    // 2. Natural Neck & Collarbone / Upper Chest Skin (visible in open shirt collar)
-    const neckGeo = createLatheLimb([
-      [0.072, 0.0],
-      [0.052, 0.035],
-      [0.048, 0.08],
-      [0.052, 0.125],
-    ], 24);
-    const neck = new THREE.Mesh(neckGeo, skinMat);
-    neck.position.set(0, 1.50, 0.0);
+    // 2. Anatomical Neck & Trapezius Transition (seamless into collar)
+    const neckGeo = createLathe([
+      [0.082, 0.0],
+      [0.056, 0.035],
+      [0.048, 0.085],
+      [0.051, 0.145],
+    ], 36);
+    const neck = new THREE.Mesh(neckGeo, mannequinMat);
+    neck.position.set(0, 1.475, 0.0);
     neck.castShadow = true;
     character.add(neck);
 
-    const chestSkin = new THREE.Mesh(new THREE.SphereGeometry(0.082, 20, 16), skinMat);
-    chestSkin.scale.set(1.15, 0.75, 0.65);
-    chestSkin.position.set(0, 1.485, 0.055);
-    character.add(chestSkin);
-
-    // 3. Tailored Human Torso Garment (broad shoulders -> tapered waist -> natural hem)
-    const torsoGeo = createLatheLimb([
+    // 3. Tailored Human Torso Garment (athletic shoulders, chest contour, tapered waist, clean hem)
+    const torsoGeo = createLathe([
       [0.0, 0.0],
-      [0.182, 0.005], // shirt hem over hips
-      [0.168, 0.09],  // waist
-      [0.182, 0.22],  // ribcage
-      [0.205, 0.36],  // chest
-      [0.198, 0.45],  // upper chest / shoulders
-      [0.092, 0.51],  // trapezius / neck opening
-      [0.0, 0.51],
-    ], 36);
+      [0.184, 0.008], // hem
+      [0.166, 0.095], // waist
+      [0.184, 0.23],  // ribcage
+      [0.208, 0.37],  // chest
+      [0.198, 0.455], // shoulders
+      [0.076, 0.515], // collar base (wraps neck cleanly, zero gaps)
+      [0.0, 0.515],
+    ], 48);
     const torso = new THREE.Mesh(torsoGeo, topMat);
-    torso.scale.set(1.14, 1.0, 0.66);
-    torso.position.set(0, 0.99, 0);
+    torso.scale.set(1.12, 1.0, 0.64);
+    torso.position.set(0, 0.97, 0);
     torso.castShadow = true;
     torso.receiveShadow = true;
     character.add(torso);
 
-    // Open Tailored Collar Flaps
-    [-1, 1].forEach((side) => {
-      const collarFlap = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.048, 0.018), collarMat);
-      collarFlap.position.set(side * 0.054, 1.49, 0.078);
-      collarFlap.rotation.y = side * -0.45;
-      collarFlap.rotation.z = side * -0.32;
-      collarFlap.rotation.x = 0.25;
-      character.add(collarFlap);
-    });
+    // Structured Collar Ring (wraps neck cleanly with zero clipping)
+    const collarRing = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.048, 36), collarMat);
+    collarRing.scale.set(1.05, 1.0, 0.92);
+    collarRing.position.set(0, 1.495, 0.002);
+    character.add(collarRing);
 
-    // Jacket Trim vs Shirt Placket & Buttons
+    // Jacket Trim vs Shirt Placket
     const jacketTrimGroup = new THREE.Group();
     const zip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.012, 0.43, 0.012),
-      new THREE.MeshStandardMaterial({ color: "#d4d4d8", metalness: 0.65, roughness: 0.3 })
+      new THREE.BoxGeometry(0.011, 0.46, 0.01),
+      new THREE.MeshStandardMaterial({ color: "#d4d4d8", metalness: 0.7, roughness: 0.25 })
     );
-    zip.position.set(0, 1.21, 0.132);
+    zip.position.set(0, 1.21, 0.128);
     jacketTrimGroup.add(zip);
-    [-0.088, 0.088].forEach((px) => {
-      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.072, 0.012), collarMat);
-      pocket.position.set(px, 1.15, 0.122);
+    [-0.086, 0.086].forEach((px) => {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.07, 0.01), collarMat);
+      pocket.position.set(px, 1.14, 0.118);
       jacketTrimGroup.add(pocket);
     });
     jacketTrimGroup.visible = topStyle === "jacket";
     character.add(jacketTrimGroup);
 
     const shirtDetailGroup = new THREE.Group();
-    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.43, 0.008), collarMat);
-    placket.position.set(0, 1.21, 0.13);
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.45, 0.008), collarMat);
+    placket.position.set(0, 1.21, 0.128);
     shirtDetailGroup.add(placket);
-    const btnMat = new THREE.MeshStandardMaterial({ color: "#f5f5f4", roughness: 0.25, metalness: 0.1 });
+    const btnMat = new THREE.MeshStandardMaterial({ color: "#f4f4f5", roughness: 0.3, metalness: 0.1 });
     [1.40, 1.32, 1.24, 1.16, 1.08].forEach((by) => {
-      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.008, 12), btnMat);
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.007, 14), btnMat);
       btn.rotation.x = Math.PI / 2;
-      btn.position.set(0, by, 0.136);
+      btn.position.set(0, by, 0.134);
       shirtDetailGroup.add(btn);
     });
     shirtDetailGroup.visible = topStyle === "shirt";
     character.add(shirtDetailGroup);
 
-    // 4. Natural Human Arms (Relaxed posture + Rolled-up sleeves for shirts!)
+    // 4. Smooth Curved Anatomical Arms & Sculpted Mannequin Hands
     const forearmSkinMeshes: THREE.Mesh[] = [];
     const forearmSleeveMeshes: THREE.Mesh[] = [];
 
     [-1, 1].forEach((side) => {
-      const armGroup = new THREE.Group();
-      armGroup.position.set(side * 0.232, 1.435, -0.005);
-      armGroup.rotation.z = side * -0.075;
-      armGroup.rotation.x = 0.04;
+      // Shoulder deltoid cap blending seamlessly into torso
+      const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.068, 28, 24), topMat);
+      deltoid.scale.set(0.95, 1.1, 0.88);
+      deltoid.position.set(side * 0.218, 1.405, -0.004);
+      deltoid.castShadow = true;
+      character.add(deltoid);
 
-      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 24, 20), topMat);
-      shoulderCap.scale.set(1.0, 1.05, 0.85);
-      shoulderCap.castShadow = true;
-      armGroup.add(shoulderCap);
-
-      const upperArmGeo = createLatheLimb([
-        [0.046, -0.27],
-        [0.052, -0.14],
-        [0.058, 0.0],
-      ], 22);
+      // Upper sleeve (curved along natural relaxed arm)
+      const upperArmGeo = createTaperedLimb(
+        [
+          new THREE.Vector3(side * 0.222, 1.405, -0.004),
+          new THREE.Vector3(side * 0.242, 1.275, -0.006),
+          new THREE.Vector3(side * 0.252, 1.155, 0.005),
+        ],
+        [0.062, 0.055, 0.048],
+        20,
+        24
+      );
       const upperArm = new THREE.Mesh(upperArmGeo, topMat);
       upperArm.castShadow = true;
-      armGroup.add(upperArm);
+      character.add(upperArm);
 
-      // Rolled cuff ring
-      const rollCuff = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.011, 12, 24), collarMat);
-      rollCuff.rotation.x = Math.PI / 2;
-      rollCuff.position.set(0, -0.265, 0);
-      armGroup.add(rollCuff);
+      // Forearm (jacket sleeve OR bare mannequin forearm for rolled-sleeve shirt)
+      const forearmPoints = [
+        new THREE.Vector3(side * 0.252, 1.165, 0.004),
+        new THREE.Vector3(side * 0.258, 1.045, 0.028),
+        new THREE.Vector3(side * 0.256, 0.935, 0.048),
+      ];
 
-      // Forearm (either jacket sleeve OR bare human forearm when wearing shirt)
-      const forearmGeo = createLatheLimb([
-        [0.032, -0.24],
-        [0.038, -0.11],
-        [0.044, 0.0],
-      ], 22);
-
-      const forearmSkin = new THREE.Mesh(forearmGeo, skinMat);
-      forearmSkin.position.set(side * -0.008, -0.265, 0.012);
-      forearmSkin.rotation.x = -0.12;
+      const forearmSkin = new THREE.Mesh(
+        createTaperedLimb(forearmPoints, [0.043, 0.036, 0.028], 20, 24),
+        mannequinMat
+      );
       forearmSkin.castShadow = true;
       forearmSkin.visible = topStyle === "shirt";
-      armGroup.add(forearmSkin);
+      character.add(forearmSkin);
       forearmSkinMeshes.push(forearmSkin);
 
-      const forearmSleeve = new THREE.Mesh(forearmGeo, topMat);
-      forearmSleeve.scale.set(1.08, 1.0, 1.08);
-      forearmSleeve.position.set(side * -0.008, -0.265, 0.012);
-      forearmSleeve.rotation.x = -0.12;
+      const forearmSleeve = new THREE.Mesh(
+        createTaperedLimb(forearmPoints, [0.049, 0.044, 0.039], 20, 24),
+        topMat
+      );
       forearmSleeve.castShadow = true;
       forearmSleeve.visible = topStyle === "jacket";
-      armGroup.add(forearmSleeve);
+      character.add(forearmSleeve);
       forearmSleeveMeshes.push(forearmSleeve);
 
-      // Natural Hand & Fingers Silhouette
+      // Sculpted Mannequin Hand (smooth palm + tapered fingers + thumb)
       const handGroup = new THREE.Group();
-      handGroup.position.set(side * -0.012, -0.52, 0.042);
-      handGroup.rotation.z = side * 0.08;
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.072, 0.052), skinMat);
+      handGroup.position.set(side * 0.256, 0.915, 0.052);
+      handGroup.rotation.z = side * 0.06;
+      handGroup.rotation.x = 0.08;
+
+      const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.026, 16, 16), mannequinMat);
+      handGroup.add(wrist);
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.072, 0.05), mannequinMat);
+      palm.position.set(0, -0.038, 0);
       palm.castShadow = true;
       handGroup.add(palm);
-      const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.055, 0.046), skinMat);
-      fingers.position.set(side * 0.004, -0.055, 0.002);
-      fingers.rotation.z = side * 0.12;
-      handGroup.add(fingers);
-      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.042, 10), skinMat);
-      thumb.position.set(side * -0.01, -0.018, 0.03);
-      thumb.rotation.x = 0.4;
-      handGroup.add(thumb);
-      armGroup.add(handGroup);
 
-      character.add(armGroup);
+      const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.062, 0.042), mannequinMat);
+      fingers.position.set(side * -0.004, -0.095, 0.002);
+      fingers.rotation.z = side * -0.08;
+      fingers.castShadow = true;
+      handGroup.add(fingers);
+
+      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.0085, 0.044, 12), mannequinMat);
+      thumb.position.set(side * -0.008, -0.048, 0.028);
+      thumb.rotation.x = 0.42;
+      handGroup.add(thumb);
+
+      character.add(handGroup);
     });
 
-    // 5. Tailored Trousers (Waist + Hip + Organic Tapered Legs)
+    // 5. Tailored Trousers (Seamless Hip + Curved Tapered Legs)
     const waistBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.175, 0.042, 32),
-      new THREE.MeshStandardMaterial({ color: "#1c1917", roughness: 0.45, metalness: 0.25 })
+      new THREE.CylinderGeometry(0.168, 0.172, 0.038, 40),
+      new THREE.MeshStandardMaterial({ color: "#18181b", roughness: 0.45, metalness: 0.25 })
     );
-    waistBand.scale.set(1.12, 1, 0.66);
-    waistBand.position.set(0, 0.985, 0);
+    waistBand.scale.set(1.12, 1, 0.64);
+    waistBand.position.set(0, 0.975, 0);
     character.add(waistBand);
 
-    const hipMesh = new THREE.Mesh(
-      createLatheLimb([
+    const pelvis = new THREE.Mesh(
+      createLathe([
         [0.165, 0.0],
-        [0.178, 0.08],
-        [0.172, 0.16],
-      ], 32),
+        [0.178, 0.075],
+        [0.17, 0.155],
+      ], 40),
       pantsMat
     );
-    hipMesh.scale.set(1.12, 1, 0.66);
-    hipMesh.position.set(0, 0.82, 0);
-    hipMesh.castShadow = true;
-    character.add(hipMesh);
-
-    const legGeo = createLatheLimb([
-      [0.052, 0.0],    // trouser ankle hem
-      [0.058, 0.22],   // calf
-      [0.064, 0.40],   // knee
-      [0.082, 0.62],   // mid thigh
-      [0.092, 0.78],   // upper thigh
-    ], 26);
+    pelvis.scale.set(1.12, 1, 0.64);
+    pelvis.position.set(0, 0.82, 0);
+    pelvis.castShadow = true;
+    character.add(pelvis);
 
     [-1, 1].forEach((side) => {
-      const xOffset = side * 0.094;
+      const xBase = side * 0.094;
+      const legGeo = createTaperedLimb(
+        [
+          new THREE.Vector3(xBase, 0.89, 0.0),
+          new THREE.Vector3(xBase + side * 0.002, 0.68, 0.006),
+          new THREE.Vector3(xBase + side * 0.004, 0.48, 0.008),
+          new THREE.Vector3(xBase + side * 0.002, 0.27, -0.004),
+          new THREE.Vector3(xBase, 0.095, 0.0),
+        ],
+        [0.092, 0.08, 0.066, 0.06, 0.055],
+        32,
+        28
+      );
       const leg = new THREE.Mesh(legGeo, pantsMat);
-      leg.position.set(xOffset, 0.095, 0);
       leg.castShadow = true;
       leg.receiveShadow = true;
       character.add(leg);
 
-      // Subtle ankle skin
-      const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.034, 0.045, 18), skinMat);
-      ankle.position.set(xOffset, 0.085, 0);
-      character.add(ankle);
-
-      // Sculpted Sneaker
+      // Sculpted Low-Top / High-Top Sneaker sitting flush on pedestal (y = 0.022)
       const shoeGroup = new THREE.Group();
-      shoeGroup.position.set(xOffset, 0.035, 0.042);
+      shoeGroup.position.set(xBase, 0.048, 0.042);
 
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.028, 0.24), soleMat);
-      sole.position.set(0, -0.02, 0.01);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.026, 0.238), soleMat);
+      sole.position.set(0, -0.015, 0.01);
       sole.castShadow = true;
       shoeGroup.add(sole);
 
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.06, 0.205), shoeMat);
-      upper.position.set(0, 0.02, 0);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.058, 0.205), shoeMat);
+      upper.position.set(0, 0.022, 0);
       upper.castShadow = true;
       shoeGroup.add(upper);
 
-      const heelCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.046, 0.052, 20), shoeAccentMat);
-      heelCollar.position.set(0, 0.055, -0.052);
+      const heelCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.046, 0.054, 24), shoeAccentMat);
+      heelCollar.position.set(0, 0.056, -0.05);
       shoeGroup.add(heelCollar);
 
-      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.044, 18, 16), shoeAccentMat);
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.044, 20, 16), shoeAccentMat);
       toe.scale.set(1.0, 0.6, 1.32);
-      toe.position.set(0, 0.008, 0.085);
+      toe.position.set(0, 0.01, 0.085);
       shoeGroup.add(toe);
 
-      const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.04, 0.025), soleMat);
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.038, 0.024), soleMat);
       tongue.rotation.x = -0.35;
-      tongue.position.set(0, 0.06, 0.005);
+      tongue.position.set(0, 0.06, 0.006);
       shoeGroup.add(tongue);
 
       character.add(shoeGroup);
@@ -498,7 +518,6 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     };
   }, []);
 
-  // Update outfit colors & style live
   useEffect(() => {
     const refs = sceneRefs.current;
     if (refs.topMat) refs.topMat.color.set(topColor);
@@ -522,16 +541,16 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
     const { camera, controls } = sceneRefs.current;
     if (!camera || !controls) return;
     if (cameraPreset === "front") {
-      camera.position.set(0.22, 1.34, 3.25);
-      controls.target.set(0, 0.98, 0);
+      camera.position.set(0.24, 1.28, 3.35);
+      controls.target.set(0, 0.96, 0);
     } else if (cameraPreset === "side") {
-      camera.position.set(3.15, 1.28, 0.25);
-      controls.target.set(0, 0.98, 0);
+      camera.position.set(3.2, 1.24, 0.25);
+      controls.target.set(0, 0.96, 0);
     } else if (cameraPreset === "back") {
-      camera.position.set(-0.2, 1.34, -3.25);
-      controls.target.set(0, 0.98, 0);
+      camera.position.set(-0.2, 1.28, -3.35);
+      controls.target.set(0, 0.96, 0);
     } else if (cameraPreset === "shoes") {
-      camera.position.set(0.6, 0.42, 1.4);
+      camera.position.set(0.6, 0.4, 1.38);
       controls.target.set(0, 0.14, 0.04);
     }
     controls.update();
