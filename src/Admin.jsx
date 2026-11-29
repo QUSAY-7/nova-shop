@@ -2616,6 +2616,7 @@ export default function Admin() {
     const { data, error } = await supabase
       .from("products")
       .select("*")
+      .eq("store_id", currentStoreId)
       .order("id", { ascending: false });
     if (!error) setProducts(data || []);
     setLoading(false);
@@ -2717,6 +2718,7 @@ export default function Admin() {
     const { data, error } = await supabase
       .from("orders")
       .select("*")
+      .eq("store_id", currentStoreId)
       .order("created_at", { ascending: false });
     if (!error) setOrders(data || []);
     setOrdersLoading(false);
@@ -3428,6 +3430,7 @@ const result = {
     const imageUrls = await uploadImagesIfNeeded();
 
     const payload = {
+      store_id: currentStoreId,
       title: form.name,
       description: form.description || null,
       price: Number(form.price),
