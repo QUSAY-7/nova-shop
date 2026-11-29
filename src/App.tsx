@@ -2034,6 +2034,7 @@ export default function App() {
       {isVardeOpen && (
         <VardeVirtualTryOn
           assets={fashionAssets}
+          products={products}
           onAddToCart={addFashionToCart}
           onOpenSneakerStage={() => {
             setIsVardeOpen(false);
