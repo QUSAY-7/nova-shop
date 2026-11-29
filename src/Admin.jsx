@@ -3209,12 +3209,46 @@ export default function Admin() {
   }
 
   async function updateOrderStatus(id, status) {
-    const { error } = await supabase.from("orders").update({ status }).eq("id", id);
-    if (error) {
-      alert("فشل تحديث الحالة: " + error.message);
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) {
+      alert("انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول.");
       return;
     }
+
     const targetOrder = orders.find((o) => o.id === id);
+    let res;
+    if (status === "ملغي") {
+      const items = Array.isArray(targetOrder?.items) ? targetOrder.items : [];
+      const item_conditions = items.map((it) => ({
+        product_id: it.product_id,
+        variant_id: it.variant_id || null,
+        condition: "salable",
+      }));
+      res = await fetch("/api/cancel-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          store_id: currentStoreId,
+          order_id: id,
+          reason: "cancelled_from_admin",
+          item_conditions,
+        }),
+      });
+    } else {
+      res = await fetch("/api/update-order-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ store_id: currentStoreId, order_id: id, status }),
+      });
+    }
+
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert("فشل تحديث الحالة: " + (payload.error || res.statusText));
+      return;
+    }
+
     setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
 
     if (targetOrder) {
