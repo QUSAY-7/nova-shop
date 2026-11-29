@@ -83,37 +83,37 @@ function createSneakerMesh(
 ) {
   const group = new THREE.Group();
 
-  // Rubber midsole
-  const sole = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.032, 0.255), soleMat);
-  sole.position.set(0, -0.056, 0.048);
+  // Rubber midsole (bottom at y = -0.072)
+  const sole = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.032, 0.255), soleMat);
+  sole.position.set(0, -0.056, 0.012);
   sole.castShadow = true;
   sole.receiveShadow = true;
   group.add(sole);
 
   // Main upper body
-  const upper = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.072, 0.215), shoeMat);
-  upper.position.set(0, -0.012, 0.036);
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.072, 0.215), shoeMat);
+  upper.position.set(0, -0.012, 0.0);
   upper.castShadow = true;
   upper.receiveShadow = true;
   group.add(upper);
 
   // Rounded toe box
-  const toe = new THREE.Mesh(new THREE.SphereGeometry(0.049, 20, 16), shoeMat);
+  const toe = new THREE.Mesh(new THREE.SphereGeometry(0.050, 20, 16), shoeMat);
   toe.scale.set(0.96, 0.65, 1.35);
-  toe.position.set(0, -0.024, 0.128);
+  toe.position.set(0, -0.024, 0.092);
   toe.castShadow = true;
   group.add(toe);
 
   // High-top ankle collar
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.050, 0.075, 24), accentMat);
-  collar.position.set(0, 0.042, -0.022);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.08, 24), accentMat);
+  collar.position.set(0, 0.044, -0.058);
   collar.castShadow = true;
   group.add(collar);
 
   // Side accent stripes
   for (const side of [-1, 1]) {
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.022, 0.11), accentMat);
-    stripe.position.set(side * 0.048, -0.010, 0.038);
+    stripe.position.set(side * 0.049, -0.010, 0.002);
     stripe.rotation.x = 0.18;
     group.add(stripe);
   }
@@ -121,7 +121,7 @@ function createSneakerMesh(
   // Crisp lace bars
   for (let i = 0; i < 4; i++) {
     const lace = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.006, 0.008), soleMat);
-    lace.position.set(0, 0.024 - i * 0.009, 0.048 + i * 0.019);
+    lace.position.set(0, 0.024 - i * 0.009, 0.012 + i * 0.019);
     group.add(lace);
   }
 
@@ -254,8 +254,8 @@ function buildGarmentAttachments(
 
   for (const foreArm of [leftForeArm, rightForeArm]) {
     if (!foreArm) continue;
-    const bareForeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.034, 0.25, 20), skinMat);
-    bareForeArm.position.set(0, 0.12, 0);
+    const bareForeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.036, 0.25, 20), skinMat);
+    bareForeArm.position.set(0, 0.125, 0);
     bareForeArm.castShadow = true;
     foreArm.add(bareForeArm);
     groups.tshirt.push(bareForeArm);
@@ -314,6 +314,34 @@ function applyGenderProportions(
   const center = new THREE.Vector3();
   box.getCenter(center);
   model.position.set(model.position.x - center.x, model.position.y + (0.016 - box.min.y), model.position.z - center.z);
+  model.updateMatrixWorld(true);
+
+  // Align sneakers level with the pedestal (+Y up, +Z forward) regardless of foot bone angle
+  const alignFoot = (footName: string, toeName: string, sneakerObj: THREE.Object3D | undefined) => {
+    if (!sneakerObj) return;
+    const footBone = model.getObjectByName(footName);
+    const toeBone = model.getObjectByName(toeName);
+    if (!footBone) return;
+    const footQuat = new THREE.Quaternion();
+    const footWorldPos = new THREE.Vector3();
+    const toeWorldPos = new THREE.Vector3();
+    footBone.getWorldQuaternion(footQuat);
+    footBone.getWorldPosition(footWorldPos);
+    if (toeBone) toeBone.getWorldPosition(toeWorldPos);
+    else toeWorldPos.copy(footWorldPos).add(new THREE.Vector3(0, 0, 0.12));
+
+    sneakerObj.quaternion.copy(footQuat).invert();
+    const desiredWorld = new THREE.Vector3(
+      footWorldPos.x,
+      0.016 + 0.072 * scale,
+      (footWorldPos.z + toeWorldPos.z) * 0.5
+    );
+    footBone.worldToLocal(desiredWorld);
+    sneakerObj.position.copy(desiredWorld);
+  };
+
+  alignFoot("LeftFoot", "LeftToeBase", model.getObjectByName("VardeLeftSneaker"));
+  alignFoot("RightFoot", "RightToeBase", model.getObjectByName("VardeRightSneaker"));
 }
 
 /**
@@ -491,6 +519,21 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
             if (origNormal) topMat.normalMap = origNormal;
             topMat.needsUpdate = true;
             obj.material = topMat;
+
+            // Tuck long back coat-tails into a clean modern waist hem
+            const posAttr = obj.geometry?.attributes?.position;
+            if (posAttr) {
+              for (let i = 0; i < posAttr.count; i++) {
+                const vy = posAttr.getY(i);
+                const vz = posAttr.getZ(i);
+                if (vy < 0.88 && vz < -0.02) {
+                  posAttr.setY(i, 0.88);
+                  posAttr.setZ(i, Math.max(vz, -0.09));
+                }
+              }
+              posAttr.needsUpdate = true;
+              obj.geometry.computeVertexNormals();
+            }
           } else if (name === "Wolf3D_Outfit_Bottom") {
             if (origNormal) pantsMat.normalMap = origNormal;
             pantsMat.needsUpdate = true;
@@ -525,10 +568,14 @@ export const Mannequin3DCanvas: React.FC<Mannequin3DCanvasProps> = ({
         const garmentGroups = buildGarmentAttachments(model, topMat, skinMat, metalMat, cordMat);
 
         const sneakerMeshes: THREE.Object3D[] = [];
-        for (const footName of ["LeftFoot", "RightFoot"]) {
+        for (const [footName, tag] of [
+          ["LeftFoot", "VardeLeftSneaker"],
+          ["RightFoot", "VardeRightSneaker"],
+        ] as const) {
           const footBone = model.getObjectByName(footName);
           if (footBone) {
             const sneaker = createSneakerMesh(shoeMat, shoeAccentMat, soleMat);
+            sneaker.name = tag;
             footBone.add(sneaker);
             sneakerMeshes.push(sneaker);
           }

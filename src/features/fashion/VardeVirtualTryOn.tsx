@@ -307,29 +307,6 @@ export const VardeVirtualTryOn: React.FC<VardeVirtualTryOnProps> = ({
             </div>
 
             {/* Top Color + Size */}
-            <div className="flex items-center gap-1.5 mb-2.5">
-              <span className="text-[11px] text-neutral-400 ml-1">شكل الحذاء 3D:</span>
-              {(
-                [
-                  { id: "sneaker", label: "سنيكرز" },
-                  { id: "formal", label: "كلاسيكي" },
-                ] as const
-              ).map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setShoeStyleOverride(st.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                    shoeStyle === st.id
-                      ? "bg-amber-400/20 text-amber-300 border border-amber-400/50"
-                      : "bg-white/5 text-neutral-300 hover:bg-white/10 border border-transparent"
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
               <div className="flex items-center gap-1.5">
                 {TOP_COLORS.map((c) => (
