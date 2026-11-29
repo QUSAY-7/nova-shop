@@ -128,38 +128,39 @@ function createCurvedLimb(
 
 /**
  * Creates a delicate, anatomically proportioned 5-fingered human female hand.
+ * Sized visibly larger so they read clearly at mannequin viewing distance.
  */
 function createFemaleHand(side: -1 | 1, skinMat: THREE.Material): THREE.Group {
   const hand = new THREE.Group();
 
-  // Tapered palm
+  // Wider, more visible palm
   const palm = new THREE.Mesh(
     createOrganicLoft([
-      { y: 0.0, rx: 0.021, rz: 0.012 },
-      { y: -0.032, rx: 0.028, rz: 0.011 },
-      { y: -0.068, rx: 0.025, rz: 0.009 },
+      { y: 0.0,    rx: 0.036, rz: 0.022 },
+      { y: -0.045, rx: 0.044, rz: 0.019 },
+      { y: -0.090, rx: 0.038, rz: 0.015 },
     ], 20),
     skinMat
   );
   palm.castShadow = true;
   hand.add(palm);
 
-  // 4 slender fingers with natural slight curl
+  // 4 slender but clearly visible fingers
   const fingerSpecs = [
-    { x: -0.017, len: 0.056, r: 0.0052 },
-    { x: -0.006, len: 0.064, r: 0.0054 },
-    { x: 0.006, len: 0.059, r: 0.0052 },
-    { x: 0.017, len: 0.047, r: 0.0046 },
+    { x: -0.025, len: 0.072, r: 0.0088 },   // index
+    { x: -0.008, len: 0.082, r: 0.0092 },   // middle (longest)
+    { x:  0.009, len: 0.074, r: 0.0088 },   // ring
+    { x:  0.025, len: 0.060, r: 0.0078 },   // pinky
   ];
 
   for (const f of fingerSpecs) {
     const fCurve = createCurvedLimb(
       [
-        new THREE.Vector3(f.x * side, -0.064, 0),
-        new THREE.Vector3(f.x * side, -0.064 - f.len * 0.55, 0.006),
-        new THREE.Vector3(f.x * side * 0.92, -0.064 - f.len, 0.015),
+        new THREE.Vector3(f.x * side, -0.082, 0),
+        new THREE.Vector3(f.x * side, -0.082 - f.len * 0.52, 0.009),
+        new THREE.Vector3(f.x * side * 0.93, -0.082 - f.len, 0.020),
       ],
-      [f.r, f.r * 0.88, f.r * 0.65],
+      [f.r, f.r * 0.85, f.r * 0.60],
       10,
       10
     );
@@ -168,14 +169,14 @@ function createFemaleHand(side: -1 | 1, skinMat: THREE.Material): THREE.Group {
     hand.add(fMesh);
   }
 
-  // Natural thumb
+  // Natural prominent thumb
   const thumbGeo = createCurvedLimb(
     [
-      new THREE.Vector3(-0.020 * side, -0.022, 0.006),
-      new THREE.Vector3(-0.030 * side, -0.042, 0.016),
-      new THREE.Vector3(-0.028 * side, -0.060, 0.022),
+      new THREE.Vector3(-0.032 * side, -0.025, 0.010),
+      new THREE.Vector3(-0.046 * side, -0.055, 0.022),
+      new THREE.Vector3(-0.044 * side, -0.078, 0.032),
     ],
-    [0.0064, 0.0056, 0.0044],
+    [0.011, 0.0092, 0.007],
     10,
     10
   );
@@ -189,7 +190,7 @@ function createFemaleHand(side: -1 | 1, skinMat: THREE.Material): THREE.Group {
 /**
  * Builds a sleek, graceful, luxury-boutique 3D Female Fashion Mannequin
  * with organic feminine proportions, poised runway stance, faceless warm-beige head,
- * and tailored women's garment templates (jacket, hoodie, shirt, tshirt + sneakers/formal).
+ * elegant flowing hair, and tailored women's garment templates (jacket, hoodie, shirt, tshirt + sneakers/formal).
  */
 export function buildFemaleMannequinGroup(materials: {
   skinMat: THREE.Material;
@@ -203,6 +204,13 @@ export function buildFemaleMannequinGroup(materials: {
   headGeo: THREE.BufferGeometry;
 }) {
   const { skinMat, topMat, pantsMat, shoeMat, shoeAccentMat, soleMat, metalMat, cordMat, headGeo } = materials;
+
+  /** Rich dark brunette hair material — matte, non-metallic */
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: 0x2a1a0e,
+    roughness: 0.88,
+    metalness: 0.0,
+  });
   const root = new THREE.Group();
 
   // ── 1. FEMALE HEAD & GRACEFUL NECK (warm beige skin, zero facial features) ──
@@ -223,6 +231,44 @@ export function buildFemaleMannequinGroup(materials: {
   head.castShadow = true;
   head.receiveShadow = true;
   root.add(head);
+
+  // ── 1b. ELEGANT FLOWING HAIR ──────────────────────────────────────────────
+  // Hair cap: organic loft that wraps snugly over the skull
+  const hairCapGeo = createOrganicLoft([
+    { y: 1.516, rx: 0.096, rz: 0.092, z: 0.000 },  // base ring (hairline level)
+    { y: 1.552, rx: 0.098, rz: 0.095, z: -0.002 },  // mid skull
+    { y: 1.598, rx: 0.093, rz: 0.089, z: -0.004 },  // upper skull
+    { y: 1.640, rx: 0.075, rz: 0.071, z: -0.006 },  // crown taper
+    { y: 1.670, rx: 0.028, rz: 0.026, z: -0.008 },  // crown tip
+  ], 36);
+  const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
+  hairCap.castShadow = true;
+  root.add(hairCap);
+
+  // Back curtain: long straight panel flowing from crown to mid-back
+  const hairBackGeo = createOrganicLoft([
+    { y: 1.516, rx: 0.090, rz: 0.014, z: -0.078 },   // top of back-panel (hairline rear)
+    { y: 1.390, rx: 0.085, rz: 0.013, z: -0.082 },   // neck level
+    { y: 1.220, rx: 0.075, rz: 0.011, z: -0.068 },   // upper back / shoulder blade
+    { y: 1.050, rx: 0.062, rz: 0.010, z: -0.054 },   // mid back
+    { y: 0.880, rx: 0.044, rz: 0.008, z: -0.040 },   // lower back (taper to end)
+  ], 32);
+  const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
+  hairBack.castShadow = true;
+  root.add(hairBack);
+
+  // Side curtains: two slender panels framing the face & draping over shoulders
+  for (const side of [-1, 1] as const) {
+    const sideHairGeo = createOrganicLoft([
+      { y: 1.510, rx: 0.011, rz: 0.068, x: side * 0.078, z: -0.018 },  // hairline
+      { y: 1.390, rx: 0.010, rz: 0.058, x: side * 0.075, z: -0.025 },  // past ear
+      { y: 1.230, rx: 0.009, rz: 0.044, x: side * 0.065, z: -0.028 },  // shoulder level
+      { y: 1.060, rx: 0.007, rz: 0.030, x: side * 0.055, z: -0.022 },  // chest level (taper)
+    ], 20);
+    const sideHair = new THREE.Mesh(sideHairGeo, hairMat);
+    sideHair.castShadow = true;
+    root.add(sideHair);
+  }
 
   // ── 2. TAILORED FEMALE TORSO (seamless bust, narrow waist, curved hips) ──
   const torsoGeo = createOrganicLoft([
