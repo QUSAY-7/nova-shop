@@ -2627,7 +2627,7 @@ export default function Admin() {
     const { data, error } = await supabase
       .from("store_settings")
       .select("*")
-      .eq("id", 1)
+      .eq("store_id", currentStoreId)
       .single();
     if (!error && data) {
       setSettingsForm({
@@ -2681,8 +2681,8 @@ export default function Admin() {
     let updateError = null;
 
     // محاولة ذكية: إذا اعترضت قاعدة البيانات على أي عمود غير موجود، يتم حذفه وإعادة المحاولة تلقائياً
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const { error } = await supabase.from("store_settings").update(activePayload).eq("id", 1);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const { error } = await supabase.from("store_settings").update(activePayload).eq("store_id", currentStoreId);
       if (!error) {
         updateError = null;
         break;
